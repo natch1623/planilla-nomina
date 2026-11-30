@@ -579,20 +579,30 @@ function GridView({
   }
 
   return (
-    <Card padded={false} className="overflow-hidden">
-      <div className="overflow-x-auto">
-        <table
-          className="border-collapse w-full"
-          style={{ minWidth: "max-content" }}
-        >
+    // overflow-clip (no hidden) para que la tarjeta no sea un contenedor de
+    // scroll: así el encabezado de la tabla puede pegarse a la ventana.
+    <Card padded={false} className="overflow-clip">
+      {/* En pantallas anchas la quincena completa cabe y el encabezado se pega
+          debajo de la barra superior al bajar. En pantallas angostas la tabla
+          se desplaza dentro de su propio marco y el encabezado se pega arriba
+          de ese marco. */}
+      <div className="overflow-auto max-h-[calc(100dvh-var(--app-header-h,0px)-1rem)] xl:overflow-visible xl:max-h-none">
+        <table className="border-collapse w-full table-fixed min-w-[1180px]">
           <caption className="sr-only-focusable">
             Registro de horas por colaborador y día de la quincena
           </caption>
-          <thead>
+          <colgroup>
+            <col className="w-[176px]" />
+            {dates.map((d) => (
+              <col key={d} />
+            ))}
+            <col className="w-[96px]" />
+          </colgroup>
+          <thead className="sticky top-0 xl:top-[var(--app-header-h,0px)] z-30 shadow-[0_1px_0_var(--color-line)]">
             <tr className="bg-nav">
               <th
                 scope="col"
-                className="sticky left-0 z-20 bg-nav px-4 py-2 text-left min-w-[190px] border-r border-nav-line"
+                className="sticky left-0 z-20 bg-nav px-3 py-2 text-left border-r border-nav-line"
               >
                 <span className="text-[10px] font-bold text-nav-muted uppercase tracking-widest">
                   Colaborador
@@ -602,7 +612,7 @@ function GridView({
                 <th
                   key={d}
                   scope="col"
-                  className={`px-0 py-1.5 text-center border-r border-nav-line min-w-[92px] ${
+                  className={`px-0 py-1.5 text-center border-r border-nav-line ${
                     isWeekend(d) ? "bg-nav-raised" : ""
                   }`}
                 >
@@ -620,7 +630,7 @@ function GridView({
               ))}
               <th
                 scope="col"
-                className="sticky right-0 z-20 bg-nav-raised px-3 py-2 text-center min-w-[116px] border-l border-nav-line"
+                className="sticky right-0 z-20 bg-nav-raised px-2 py-2 text-center border-l border-nav-line"
               >
                 <span className="text-[10px] font-bold text-nav-muted uppercase tracking-widest">
                   Total
@@ -636,7 +646,7 @@ function GridView({
                     isWeekend(d) ? "bg-weekend" : ""
                   }`}
                 >
-                  <div className="grid grid-cols-2 text-[9px] font-bold uppercase tracking-wide">
+                  <div className="grid grid-cols-2 text-[9px] font-bold uppercase">
                     <span className="text-center border-r border-line text-ok">
                       Entr.
                     </span>
@@ -666,9 +676,9 @@ function GridView({
                 <tr key={emp.id} className="border-b border-line group/row">
                   <th
                     scope="row"
-                    className={`sticky left-0 z-10 px-3 py-2 text-left border-r border-line ${rowBg}`}
+                    className={`sticky left-0 z-10 px-2.5 py-2 text-left border-r border-line ${rowBg}`}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 relative">
                       <span
                         className={`w-6 h-6 rounded-full shrink-0 grid place-items-center text-white text-[9px] font-bold ${
                           emp.category === "profesional" ? "bg-violet" : "bg-ok"
@@ -676,11 +686,16 @@ function GridView({
                       >
                         {initials(emp.name)}
                       </span>
-                      <span className="text-sm font-semibold text-fg whitespace-nowrap">
+                      <span
+                        className="text-[13px] font-semibold text-fg leading-tight line-clamp-2 break-words min-w-0"
+                        title={emp.name}
+                      >
                         {emp.name}
                       </span>
                       {!readOnly && (
-                        <span className="ml-auto flex opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 transition-opacity">
+                        // Flotan sobre el nombre al pasar el mouse para no
+                        // quitarle ancho a la columna.
+                        <span className="absolute right-0 top-1/2 -translate-y-1/2 flex rounded-md bg-surface shadow-card opacity-0 pointer-events-none group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity">
                           <button
                             onClick={() => onFillRow(emp.id)}
                             title={`Llenar la quincena de ${emp.name}`}
@@ -741,14 +756,14 @@ function GridView({
                               ? `: ${DAY_TYPE_META[entry.dayType].label}`
                               : ": sin registro"
                           }`}
-                          className="w-full h-full px-0 py-1.5 block cursor-pointer disabled:cursor-default hover:ring-2 hover:ring-inset hover:ring-brand focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+                          className="w-full h-full px-0 py-1.5 block scroll-mt-[calc(var(--app-header-h,0px)+4rem)] scroll-mb-4 scroll-ml-[176px] scroll-mr-[96px] cursor-pointer disabled:cursor-default hover:ring-2 hover:ring-inset hover:ring-brand focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
                         >
                           {entry && usesSchedule(entry.dayType) && !hidesHours ? (
                             <span className="grid grid-cols-2">
-                              <span className="text-center text-[11px] font-mono font-semibold text-ok border-r border-line">
+                              <span className="text-center text-[10px] font-mono font-semibold tracking-tighter text-ok border-r border-line">
                                 {entry.entryTime}
                               </span>
-                              <span className="text-center text-[11px] font-mono font-semibold text-danger">
+                              <span className="text-center text-[10px] font-mono font-semibold tracking-tighter text-danger">
                                 {entry.exitTime}
                               </span>
                             </span>
@@ -757,10 +772,14 @@ function GridView({
                             // horario): un recuadro con la etiqueta, igual que
                             // ausencia, vacaciones, etc. — no hay horas que
                             // mostrar.
+                            // Con 15 días en pantalla la columna es angosta:
+                            // la abreviatura cabe, el color y el título dicen
+                            // el resto.
                             <span
-                              className={`block text-[10px] font-extrabold uppercase tracking-wide ${CELL_FG[entry.dayType]}`}
+                              title={DAY_TYPE_META[entry.dayType].label}
+                              className={`block text-[10px] font-extrabold uppercase ${CELL_FG[entry.dayType]}`}
                             >
-                              {DAY_TYPE_META[entry.dayType].label}
+                              {DAY_TYPE_META[entry.dayType].short}
                             </span>
                           ) : (
                             <span className="grid grid-cols-2 text-[11px] text-subtle">
@@ -792,7 +811,7 @@ function GridView({
                     )
                   })}
 
-                  <td className="sticky right-0 z-10 px-3 py-2 text-center border-l border-line bg-sunken">
+                  <td className="sticky right-0 z-10 px-1.5 py-2 text-center border-l border-line bg-sunken">
                     {hidesHours ? (
                       <>
                         <div className="text-xs font-mono font-bold text-fg">

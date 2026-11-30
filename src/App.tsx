@@ -130,6 +130,19 @@ export default function App() {
   const baseTab: Tab = !accounting && tab === "contabilidad" ? "dashboard" : tab
   const [exportMenu, setExportMenu] = useState(false)
   const [profileMenu, setProfileMenu] = useState(false)
+  // La altura de la barra superior fija (cambia con sus filas y avisos) se
+  // publica como variable CSS para que los encabezados pegajosos de las tablas
+  // se queden justo debajo de ella.
+  const headerRef = useCallback((el: HTMLElement | null) => {
+    if (!el) return
+    const root = document.documentElement
+    const update = () =>
+      root.style.setProperty("--app-header-h", `${el.offsetHeight}px`)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const [creatingProfile, setCreatingProfile] = useState(false)
   const [newProfile, setNewProfile] = useState("")
   const [savedFlash, setSavedFlash] = useState(false)
@@ -566,7 +579,7 @@ export default function App() {
         Saltar al contenido
       </a>
 
-      <header className="bg-nav sticky top-0 z-40 shadow-pop">
+      <header ref={headerRef} className="bg-nav sticky top-0 z-40 shadow-pop">
         <div className="max-w-7xl mx-auto px-3 sm:px-4">
           {/* Fila 1: identidad, período y acciones */}
           <div className="flex items-center h-14 gap-2 sm:gap-4">
@@ -847,7 +860,16 @@ export default function App() {
         </div>
       )}
 
-      <main id="contenido" className="max-w-7xl mx-auto px-3 sm:px-4 py-6">
+      {/* El registro quincenal es una hoja de 15 días: aprovecha todo el ancho
+          de la pantalla en lugar del ancho de lectura de las demás pestañas. */}
+      <main
+        id="contenido"
+        className={`mx-auto py-6 ${
+          activeTab === "registro"
+            ? "max-w-[1920px] px-2 sm:px-3"
+            : "max-w-7xl px-3 sm:px-4"
+        }`}
+      >
         {activeTab === "dashboard" && (
           <Dashboard
             summaries={summaries}
