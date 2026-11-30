@@ -12,9 +12,12 @@ import {
   fmt,
   fmtHours,
   initials,
+  MISSING_TIME_LABEL,
+  missingTime,
   splitHours,
   usesSchedule,
 } from "../utils/calculations"
+import type { MissingTime } from "../utils/calculations"
 import {
   datesBetween,
   dayName,
@@ -145,6 +148,115 @@ function DayTag({ type, short = false }: { type: DayType; short?: boolean }) {
       className={`inline-block px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none ${CELL_BG[type]} ${CELL_FG[type]} ${CELL_BORDER[type]}`}
     >
       {short ? DAY_TYPE_META[type].short : DAY_TYPE_META[type].label}
+    </span>
+  )
+}
+
+/**
+ * Campo de hora que se puede dejar vacío a propósito. El campo nativo no trae
+ * un botón para borrarse en todos los navegadores, así que se agrega uno; vacío
+ * se pinta en rojo para que se note que el día queda pendiente.
+ */
+function TimeInput({
+  value,
+  onChange,
+  what,
+  autoFocus,
+  compact = false,
+  disabled = false,
+  ariaLabel,
+}: {
+  value: string
+  onChange: (v: string) => void
+  what: "entrada" | "salida"
+  autoFocus?: boolean
+  compact?: boolean
+  disabled?: boolean
+  ariaLabel?: string
+}) {
+  return (
+    <span className="flex items-center gap-1 min-w-0">
+      <input
+        type="time"
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        autoFocus={autoFocus}
+        aria-label={ariaLabel}
+        aria-invalid={!value || undefined}
+        className={`${inputNumClass} ${compact ? "w-auto py-1 text-xs" : "py-1.5 min-w-0"} ${
+          value ? "" : "border-danger! bg-danger-soft! text-danger!"
+        }`}
+      />
+      {!disabled && value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          title={`Dejar sin hora de ${what}`}
+          aria-label={`Dejar sin hora de ${what}`}
+          className="p-0.5 rounded text-subtle hover:text-danger shrink-0"
+        >
+          <Icon name="x" className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </span>
+  )
+}
+
+/** Etiqueta corta y llamativa para un día al que le falta una hora. */
+const MISSING_SHORT: Record<MissingTime, string> = {
+  entrada: "Sin entrada",
+  salida: "Sin salida",
+  ambas: "Sin horas",
+}
+
+/** Texto de la nota de un día, o null si no tiene. */
+function noteOf(entry: TimeEntry | null): string | null {
+  const note = entry?.notes.trim()
+  return note ? note : null
+}
+
+/**
+ * Esquina doblada en la celda, como un comentario de hoja de cálculo: avisa
+ * que el día tiene nota sin competir con las horas ni con las alertas.
+ */
+function NoteCorner({ note }: { note: string }) {
+  return (
+    <span
+      aria-hidden
+      title={note}
+      className="absolute top-0 right-0 w-0 h-0 border-t-[8px] border-l-[8px] border-t-amber border-l-transparent"
+    />
+  )
+}
+
+/** Icono pequeño de nota para las vistas en lista. */
+function NoteIcon({ note }: { note: string }) {
+  return (
+    <span title={`Nota: ${note}`} className="inline-flex text-amber shrink-0">
+      <Icon name="document" className="w-3.5 h-3.5" />
+      <span className="sr-only">Tiene nota: {note}</span>
+    </span>
+  )
+}
+
+/** Hueco de la hora que falta en la celda de la cuadrícula. */
+function MissingSlot() {
+  return (
+    <span className="inline-grid place-items-center w-4 h-4 rounded-full bg-danger text-white font-sans font-black text-[10px] leading-none align-middle">
+      !
+    </span>
+  )
+}
+
+function MissingBadge({ missing }: { missing: MissingTime }) {
+  return (
+    <span
+      title={MISSING_TIME_LABEL[missing]}
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-danger text-white text-[10px] font-extrabold uppercase leading-none whitespace-nowrap"
+    >
+      <Icon name="alert" className="w-3 h-3" strokeWidth={2.5} />
+      {MISSING_SHORT[missing]}
     </span>
   )
 }
@@ -332,6 +444,25 @@ export default function RegistroDiario({
     return map
   }, [activeEmployees, periodEntries, rules, period, loans])
 
+  // Días a los que les falta la entrada o la salida. No suman horas, así que
+  // si se olvidan la quincena se paga de menos: se listan arriba de todo.
+  const pending = useMemo(() => {
+    const byId = new Map(activeEmployees.map((e) => [e.id, e]))
+    const list: { employee: Employee; date: string; missing: MissingTime }[] = []
+    for (const entry of periodEntries) {
+      const emp = byId.get(entry.employeeId)
+      if (!emp || emp.paymentType === "daily" || emp.paymentType === "fixed")
+        continue
+      const missing = missingTime(entry)
+      if (missing) list.push({ employee: emp, date: entry.date, missing })
+    }
+    return list.sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.employee.name.localeCompare(b.employee.name),
+    )
+  }, [activeEmployees, periodEntries])
+
   if (activeEmployees.length === 0) {
     return (
       <EmptyState
@@ -394,6 +525,51 @@ export default function RegistroDiario({
       </div>
 
       <Legend />
+
+      {pending.length > 0 && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border-2 border-danger bg-danger-soft px-4 py-3"
+        >
+          <span className="flex items-center gap-2 text-sm font-bold text-danger">
+            <Icon name="alert" className="w-5 h-5 shrink-0" strokeWidth={2.4} />
+            {pending.length === 1
+              ? "1 día sin hora de entrada o salida"
+              : `${pending.length} días sin hora de entrada o salida`}
+            <span className="font-normal text-xs">
+              · no suman horas hasta completarlos
+            </span>
+          </span>
+          <span className="flex flex-wrap gap-1.5">
+            {pending.slice(0, 8).map((p) => (
+              <button
+                key={`${p.employee.id}|${p.date}`}
+                disabled={readOnly}
+                onClick={() =>
+                  setTarget({
+                    employeeId: p.employee.id,
+                    date: p.date,
+                    rect: null,
+                  })
+                }
+                title={MISSING_TIME_LABEL[p.missing]}
+                className="px-2 py-1 rounded-lg bg-surface border border-danger text-[11px] font-semibold text-fg hover:bg-danger hover:text-white disabled:hover:bg-surface disabled:hover:text-fg"
+              >
+                {p.employee.name.split(" ")[0]} · {dayName(p.date)}{" "}
+                {dayNum(p.date)} ·{" "}
+                <span className="font-bold">
+                  {MISSING_SHORT[p.missing].toLowerCase()}
+                </span>
+              </button>
+            ))}
+            {pending.length > 8 && (
+              <span className="px-2 py-1 text-[11px] font-semibold text-danger">
+                y {pending.length - 8} más
+              </span>
+            )}
+          </span>
+        </div>
+      )}
 
       {view === "grid" ? (
         <GridView
@@ -494,6 +670,12 @@ function Legend() {
       <span className="flex items-center gap-1.5">
         <span className="text-amber font-bold">+extra</span>
         supera la jornada
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="relative w-3.5 h-3.5 rounded-sm bg-raised border border-line overflow-hidden">
+          <span className="absolute top-0 right-0 w-0 h-0 border-t-[6px] border-l-[6px] border-t-amber border-l-transparent" />
+        </span>
+        Tiene nota
       </span>
     </div>
   )
@@ -672,6 +854,12 @@ function GridView({
               const isDaily = emp.paymentType === "daily"
               const hidesHours = isDaily || emp.paymentType === "fixed"
               const rowBg = ri % 2 === 1 ? "bg-raised" : "bg-surface"
+              const pendingCount = hidesHours
+                ? 0
+                : dates.filter((d) => {
+                    const e = getEntry(emp.id, d)
+                    return !!e && !!missingTime(e)
+                  }).length
               return (
                 <tr key={emp.id} className="border-b border-line group/row">
                   <th
@@ -738,9 +926,19 @@ function GridView({
                       entry.dayType !== "trabajo" &&
                       usesSchedule(entry.dayType) &&
                       !hidesHours
+                    const missing =
+                      entry && !hidesHours ? missingTime(entry) : null
+                    const note = noteOf(entry)
 
                     return (
-                      <td key={d} className={`p-0 border-r border-line ${bg}`}>
+                      <td
+                        key={d}
+                        className={`p-0 border-r border-line ${
+                          missing
+                            ? "bg-danger-soft shadow-[inset_0_0_0_2px_var(--color-danger)]"
+                            : bg
+                        }`}
+                      >
                         <button
                           data-cell={`${ri}-${ci}`}
                           disabled={readOnly}
@@ -753,18 +951,29 @@ function GridView({
                           }
                           aria-label={`${emp.name}, ${dayNameLong(d)} ${dayNum(d)}${
                             entry
-                              ? `: ${DAY_TYPE_META[entry.dayType].label}`
+                              ? `: ${DAY_TYPE_META[entry.dayType].label}${
+                                  missing ? `, ${MISSING_TIME_LABEL[missing].toLowerCase()}` : ""
+                                }${note ? `, nota: ${note}` : ""}`
                               : ": sin registro"
                           }`}
-                          className="w-full h-full px-0 py-1.5 block scroll-mt-[calc(var(--app-header-h,0px)+4rem)] scroll-mb-4 scroll-ml-[176px] scroll-mr-[96px] cursor-pointer disabled:cursor-default hover:ring-2 hover:ring-inset hover:ring-brand focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+                          title={
+                            [
+                              missing ? MISSING_TIME_LABEL[missing] : "",
+                              note ? `Nota: ${note}` : "",
+                            ]
+                              .filter(Boolean)
+                              .join("\n") || undefined
+                          }
+                          className="relative w-full h-full px-0 py-1.5 block scroll-mt-[calc(var(--app-header-h,0px)+4rem)] scroll-mb-4 scroll-ml-[176px] scroll-mr-[96px] cursor-pointer disabled:cursor-default hover:ring-2 hover:ring-inset hover:ring-brand focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
                         >
+                          {note && <NoteCorner note={note} />}
                           {entry && usesSchedule(entry.dayType) && !hidesHours ? (
                             <span className="grid grid-cols-2">
                               <span className="text-center text-[10px] font-mono font-semibold tracking-tighter text-ok border-r border-line">
-                                {entry.entryTime}
+                                {entry.entryTime || <MissingSlot />}
                               </span>
                               <span className="text-center text-[10px] font-mono font-semibold tracking-tighter text-danger">
-                                {entry.exitTime}
+                                {entry.exitTime || <MissingSlot />}
                               </span>
                             </span>
                           ) : entry ? (
@@ -791,7 +1000,14 @@ function GridView({
                           )}
                           {!hidesHours && (
                             <span className="block text-[9px] font-bold h-3 leading-3 mt-0.5">
-                              {tagged && entry && (
+                              {missing && (
+                                <span className="uppercase text-danger">
+                                  {missing === "ambas"
+                                    ? "Sin horas"
+                                    : `Falta ${missing === "entrada" ? "entr." : "sal."}`}
+                                </span>
+                              )}
+                              {!missing && tagged && entry && (
                                 <span
                                   className={`uppercase mr-1 ${CELL_FG[entry.dayType]}`}
                                 >
@@ -848,6 +1064,15 @@ function GridView({
                         {!hidePay && (
                           <div className="text-[10px] font-mono font-bold text-ok">
                             {totals.pay > 0 ? `$${fmt(totals.pay)}` : "—"}
+                          </div>
+                        )}
+                        {pendingCount > 0 && (
+                          <div
+                            className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-danger text-white text-[9px] font-extrabold uppercase leading-none"
+                            title={`${pendingCount} ${pendingCount === 1 ? "día" : "días"} sin hora de entrada o salida`}
+                          >
+                            <Icon name="alert" className="w-2.5 h-2.5" strokeWidth={3} />
+                            {pendingCount} pend.
                           </div>
                         )}
                       </>
@@ -940,11 +1165,14 @@ function DayView({
               emp.paymentType === "daily" || emp.paymentType === "fixed"
             const worked = entry && !hidesHours ? calcWorkedHours(entry) : null
             const isOver = !!worked && worked.total > rules.overtimeThreshold
+            const missing = entry && !hidesHours ? missingTime(entry) : null
             return (
               <li
                 key={emp.id}
                 className={`border-b border-line last:border-0 ${
-                  entry && entry.dayType !== "trabajo"
+                  missing
+                    ? "bg-danger-soft shadow-[inset_4px_0_0_var(--color-danger)]"
+                    : entry && entry.dayType !== "trabajo"
                     ? `${CELL_BG[entry.dayType]} ${CELL_EDGE_LEFT[entry.dayType]}`
                     : ""
                 }`}
@@ -962,12 +1190,13 @@ function DayView({
                     {initials(emp.name)}
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-semibold text-fg truncate">
-                      {emp.name}
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-fg min-w-0">
+                      <span className="truncate">{emp.name}</span>
+                      {noteOf(entry) && <NoteIcon note={noteOf(entry)!} />}
                     </span>
                     <span className="block text-xs text-muted font-mono">
                       {entry && usesSchedule(entry.dayType) && !hidesHours
-                        ? `${entry.entryTime} → ${entry.exitTime}${
+                        ? `${entry.entryTime || "--:--"} → ${entry.exitTime || "--:--"}${
                             entry.lunchBreak
                               ? ` · ${entry.lunchDuration}m almuerzo`
                               : ""
@@ -978,7 +1207,9 @@ function DayView({
                     </span>
                   </span>
                   <span className="text-right shrink-0">
-                    {entry && hidesHours ? (
+                    {missing ? (
+                      <MissingBadge missing={missing} />
+                    ) : entry && hidesHours ? (
                       // Sin horas que mostrar: un recuadro con el tipo de día,
                       // igual que el resto de la app.
                       <DayTag type={entry.dayType} short />
@@ -1164,6 +1395,7 @@ function EmployeeView({
             const worked = entry && schedule ? calcWorkedHours(entry) : null
             const isOver =
               !!worked && !hidesHours && worked.total > rules.overtimeThreshold
+            const missing = entry && !hidesHours ? missingTime(entry) : null
 
             const update = (patch: Partial<TimeEntry>) => {
               if (entry) onUpdate({ ...entry, ...patch })
@@ -1173,7 +1405,9 @@ function EmployeeView({
               <li
                 key={date}
                 className={`flex items-center gap-3 px-3 py-2 border-b border-line last:border-0 ${
-                  entry
+                  missing
+                    ? "bg-danger-soft shadow-[inset_4px_0_0_var(--color-danger)]"
+                    : entry
                     ? `${CELL_BG[entry.dayType]} ${CELL_EDGE_LEFT[entry.dayType]}`
                     : isWeekend(date)
                       ? "bg-weekend"
@@ -1236,22 +1470,22 @@ function EmployeeView({
 
                     {schedule && !hidesHours ? (
                       <>
-                        <input
-                          type="time"
+                        <TimeInput
+                          compact
                           value={entry.entryTime}
                           disabled={readOnly}
-                          onChange={(e) => update({ entryTime: e.target.value })}
-                          aria-label={`Entrada ${dayNum(date)}`}
-                          className={`${inputNumClass} w-auto py-1 text-xs`}
+                          onChange={(v) => update({ entryTime: v })}
+                          what="entrada"
+                          ariaLabel={`Entrada ${dayNum(date)}`}
                         />
                         <span className="text-subtle text-xs">→</span>
-                        <input
-                          type="time"
+                        <TimeInput
+                          compact
                           value={entry.exitTime}
                           disabled={readOnly}
-                          onChange={(e) => update({ exitTime: e.target.value })}
-                          aria-label={`Salida ${dayNum(date)}`}
-                          className={`${inputNumClass} w-auto py-1 text-xs`}
+                          onChange={(v) => update({ exitTime: v })}
+                          what="salida"
+                          ariaLabel={`Salida ${dayNum(date)}`}
                         />
                         {entry.lunchBreak && entry.lunchDuration > 0 && (
                           <span className="text-[10px] text-muted">
@@ -1273,7 +1507,10 @@ function EmployeeView({
 
                 {/* Resultado y acciones */}
                 <div className="shrink-0 flex items-center gap-1.5">
-                  {worked?.invalid ? (
+                  {noteOf(entry) && <NoteIcon note={noteOf(entry)!} />}
+                  {missing ? (
+                    <MissingBadge missing={missing} />
+                  ) : worked?.invalid ? (
                     <span className="text-[10px] font-bold text-danger">
                       Revisa la hora
                     </span>
@@ -1379,8 +1616,9 @@ function EntryEditor({
   const isDaily = employee.paymentType === "daily"
   const isFixed = employee.paymentType === "fixed"
   const split = splitHours(worked.total, rules.overtimeThreshold)
-  const canSave =
-    !schedule || (!!form.entryTime && !!form.exitTime && !worked.invalid)
+  // Se puede guardar sin entrada o sin salida: queda como día pendiente.
+  const missing = isDaily || isFixed ? null : missingTime(form)
+  const canSave = !schedule || !worked.invalid
 
   const PANEL_W = 300
   // El contenido real varía bastante (colaboradores por día muestran pocos
@@ -1525,20 +1763,18 @@ function EntryEditor({
 
             <div className="grid grid-cols-2 gap-2 mb-3">
               <Field label="Entrada">
-                <input
-                  type="time"
+                <TimeInput
                   value={form.entryTime}
-                  onChange={(e) => set("entryTime", e.target.value)}
+                  onChange={(v) => set("entryTime", v)}
+                  what="entrada"
                   autoFocus
-                  className={`${inputNumClass} py-1.5`}
                 />
               </Field>
               <Field label="Salida">
-                <input
-                  type="time"
+                <TimeInput
                   value={form.exitTime}
-                  onChange={(e) => set("exitTime", e.target.value)}
-                  className={`${inputNumClass} py-1.5`}
+                  onChange={(v) => set("exitTime", v)}
+                  what="salida"
                 />
               </Field>
             </div>
@@ -1592,7 +1828,18 @@ function EntryEditor({
             </Field>
 
             {/* Resultado y avisos */}
-            {worked.invalid ? (
+            {missing ? (
+              <p className="flex gap-2 rounded-xl p-2.5 mb-3 text-[11px] font-semibold bg-danger-soft text-danger border border-danger">
+                <Icon name="alert" className="w-4 h-4 shrink-0" />
+                <span>
+                  {MISSING_TIME_LABEL[missing]}.
+                  <span className="block font-normal mt-0.5">
+                    Puedes guardarlo así: el día queda marcado como pendiente y
+                    no suma horas hasta que lo completes.
+                  </span>
+                </span>
+              </p>
+            ) : worked.invalid ? (
               <p className="rounded-xl p-2.5 mb-3 text-[11px] font-semibold bg-danger-soft text-danger">
                 El almuerzo consume el turno completo: no quedan horas que
                 pagar.

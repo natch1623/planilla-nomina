@@ -138,6 +138,29 @@ export function calcWorkedHours(
   )
 }
 
+/**
+ * Qué hora le falta a un día con horario. Se permite guardar un día a medias
+ * (se sabe que entró, pero aún no se anotó la salida) y no suma horas hasta
+ * completarlo; la interfaz lo marca para que no se pague de menos sin aviso.
+ */
+export type MissingTime = "entrada" | "salida" | "ambas"
+
+export function missingTime(
+  entry: Pick<TimeEntry, "dayType" | "entryTime" | "exitTime">,
+): MissingTime | null {
+  if (!usesSchedule(entry.dayType)) return null
+  if (!entry.entryTime && !entry.exitTime) return "ambas"
+  if (!entry.entryTime) return "entrada"
+  if (!entry.exitTime) return "salida"
+  return null
+}
+
+export const MISSING_TIME_LABEL: Record<MissingTime, string> = {
+  entrada: "Falta la hora de entrada",
+  salida: "Falta la hora de salida",
+  ambas: "Faltan las horas de entrada y salida",
+}
+
 export interface HourSplit {
   regular: number
   overtime: number

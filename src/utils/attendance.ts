@@ -3,6 +3,8 @@ import {
   DAY_TYPE_META,
   calcWorkedHours,
   fmtHours,
+  MISSING_TIME_LABEL,
+  missingTime,
   splitHours,
   usesSchedule,
 } from "./calculations"
@@ -108,6 +110,8 @@ export function attendanceFor(
           : { regular: worked.total, overtime: 0 }
 
       const details: string[] = []
+      const missing = employee.paymentType === "hourly" ? missingTime(entry) : null
+      if (missing) details.push(MISSING_TIME_LABEL[missing])
       if (timed && worked.invalid) details.push("Registro inválido")
       if (lunchMinutes > 0) details.push(`Almuerzo ${lunchMinutes} min`)
       if (timed && entry.overtimeRate !== 1) {

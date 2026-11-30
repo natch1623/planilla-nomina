@@ -6,6 +6,7 @@ import {
   calcTotals,
   calcWorkedHours,
   fmtHours,
+  missingTime,
   pct,
   spanHours,
   splitHours,
@@ -95,6 +96,32 @@ describe("días de descanso", () => {
 
     expect(loaded.timeEntries).toHaveLength(1)
     expect(loaded.timeEntries[0]).toMatchObject(rest)
+  })
+})
+
+describe("días sin hora de entrada o salida", () => {
+  it("indica qué hora falta solo en días con horario", () => {
+    expect(missingTime(entry({ exitTime: "" }))).toBe("salida")
+    expect(missingTime(entry({ entryTime: "" }))).toBe("entrada")
+    expect(missingTime(entry({ entryTime: "", exitTime: "" }))).toBe("ambas")
+    expect(missingTime(entry())).toBeNull()
+    expect(missingTime(entry({ dayType: "vacaciones", entryTime: "", exitTime: "" }))).toBeNull()
+  })
+
+  it("no suma horas ni días hasta completarlo", () => {
+    const s = calcEmployeeSummary(employee(), [entry({ exitTime: "" })], RULES)
+    expect(s.daysWorked).toBe(0)
+    expect(s.totalPay).toBe(0)
+  })
+
+  it("se conserva al cargar los datos guardados", () => {
+    const pending = entry({ exitTime: "" })
+    const loaded = normalizeData(JSON.parse(JSON.stringify({
+      employees: [employee()],
+      timeEntries: [pending],
+    })))
+    expect(loaded.timeEntries).toHaveLength(1)
+    expect(loaded.timeEntries[0]).toMatchObject(pending)
   })
 })
 

@@ -195,8 +195,8 @@ function normalizeEntry(raw: any, employeeIds: Set<string>): TimeEntry | null {
   const entryTime = TIME_RE.test(str(raw.entryTime)) ? raw.entryTime : ""
   const exitTime = TIME_RE.test(str(raw.exitTime)) ? raw.exitTime : ""
 
-  // Un día de trabajo sin horas válidas no aporta nada y ensucia la cuadrícula.
-  if (dayType === "trabajo" && (!entryTime || !exitTime)) return null
+  // Un día sin hora de entrada o de salida se conserva a propósito: es un
+  // registro pendiente de completar y la cuadrícula lo marca como tal.
 
   return {
     id: str(raw.id) || crypto.randomUUID(),
