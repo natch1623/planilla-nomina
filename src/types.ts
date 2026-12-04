@@ -43,6 +43,26 @@ export interface Employee {
   socialSecurityRate: number // default 9.75 for empleados, 0 for profesionales
   educationRate: number // default 1.25 for empleados, 0 for profesionales
   active: boolean
+  /**
+   * Modalidad laboral con fecha efectiva, de la más antigua a la más reciente.
+   * Vacío = la modalidad de la ficha (`category` y porcentajes) vale para
+   * todas las quincenas. Con historial, cada quincena usa la que estaba en
+   * vigor el primer día del período, y `category` y los porcentajes de arriba
+   * solo reflejan la vigente hoy.
+   */
+  modalityHistory?: ModalityChange[]
+}
+
+/** Una modalidad laboral y desde cuándo aplica. */
+export interface ModalityChange {
+  id: string
+  /** Primer día en que aplica, `YYYY-MM-DD`. '' = desde el inicio. */
+  from: string
+  category: EmployeeCategory
+  socialSecurityRate: number
+  educationRate: number
+  note: string
+  recordedAt: string // ISO timestamp
 }
 
 export interface TimeEntry {
@@ -476,6 +496,12 @@ export interface EmployeeSummary {
    * usan el flujo de efectivo, la contabilidad y el cierre de planilla.
    */
   totalPay: number
+  /**
+   * Huella de los tramos de modalidad con que se calculó (ver `segmentsKey`).
+   * Solo en colaboradores con historial de modalidad; los cierres anteriores
+   * a este campo no lo traen.
+   */
+  modalityKey?: string
   entriesCount: number // días con registro de cualquier tipo
   daysWorked: number // días con horas efectivas
   dayCounts: DayCounts

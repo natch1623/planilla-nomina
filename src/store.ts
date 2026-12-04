@@ -12,6 +12,7 @@ import type {
   DailyExpense,
   DayType,
   Employee,
+  EmployeeCategory,
   FinancialGoal,
   FixedExpense,
   FixedExpenseFrequency,
@@ -19,6 +20,7 @@ import type {
   FixedExpensePayment,
   GoalKind,
   Loan,
+  ModalityChange,
   PayrollAdjustment,
   PayrollAdjustmentKind,
   PayPeriod,
@@ -34,10 +36,13 @@ import type {
 } from "./types"
 import { readStored, StorageFailure, writeStored } from "./persistence"
 import { assertPayrollIntegrity } from "./utils/payrollClosure"
+import { isValidChangeDate, syncCurrentModality } from "./utils/modality"
+import { todayISO } from "./utils/dates"
 
 const STORAGE_KEY = "planilla_data"
 // v16: gastos fijos. Una app anterior los descartaría al guardar.
-export const DATA_VERSION = 16
+// v17: historial de modalidad por colaborador.
+export const DATA_VERSION = 17
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^\d{2}:\d{2}$/
@@ -155,7 +160,7 @@ function normalizeEmployee(raw: any): Employee | null {
     raw.paymentType === "daily" || raw.paymentType === "fixed"
       ? raw.paymentType
       : "hourly"
-  return {
+  const employee: Employee = {
     id: str(raw.id) || crypto.randomUUID(),
     name,
     idNumber: str(raw.idNumber),
@@ -179,7 +184,34 @@ function normalizeEmployee(raw: any): Employee | null {
       num(raw.educationRate, category === "empleado" ? 1.25 : 0),
     ),
     active: bool(raw.active, true),
+    // Anterior a la v17: sin historial, la ficha manda en todas las quincenas.
+    modalityHistory: normalizeModalityHistory(raw.modalityHistory),
   }
+  // La ficha muestra la modalidad vigente hoy aunque el cambio se haya
+  // registrado antes de su fecha efectiva.
+  return syncCurrentModality(employee, todayISO())
+}
+
+function normalizeModalityHistory(raw: unknown): ModalityChange[] {
+  if (!Array.isArray(raw)) return []
+  const byFrom = new Map<string, ModalityChange>()
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue
+    const from = str(item.from)
+    if (from !== "" && !isValidChangeDate(from)) continue
+    const category: EmployeeCategory =
+      item.category === "profesional" ? "profesional" : "empleado"
+    byFrom.set(from, {
+      id: str(item.id) || crypto.randomUUID(),
+      from,
+      category,
+      socialSecurityRate: Math.max(0, num(item.socialSecurityRate, category === "empleado" ? 9.75 : 0)),
+      educationRate: Math.max(0, num(item.educationRate, category === "empleado" ? 1.25 : 0)),
+      note: str(item.note),
+      recordedAt: str(item.recordedAt),
+    })
+  }
+  return [...byFrom.values()].sort((a, b) => a.from.localeCompare(b.from))
 }
 
 function normalizeEntry(raw: any, employeeIds: Set<string>): TimeEntry | null {

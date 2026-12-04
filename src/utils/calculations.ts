@@ -11,6 +11,8 @@ import type {
 } from "../types"
 import { getPeriodDates, periodKey } from "../store"
 import { loanDeductionFor } from "./loans"
+import { employeeForPeriod, modalitySegments, segmentsKey } from "./modality"
+import type { ModalitySegment } from "./modality"
 
 /** Los parámetros de cálculo, separados del resto de AppData. */
 export interface PayrollRules {
@@ -201,15 +203,22 @@ function paidLeaveHours(dayType: DayType, rules: PayrollRules): number {
   return 0
 }
 
+/**
+ * `loanDeduction` es la cuota de préstamo del período; se calcula fuera para
+ * no acoplar el motor de horas al de préstamos.
+ *
+ * `segments`, cuando la quincena tiene más de una modalidad (un cambio a
+ * mitad de período): los seguros se aplican a lo devengado en cada tramo con
+ * los porcentajes de ese tramo. Sin tramos se usan los de `employee`.
+ */
 export function calcEmployeeSummary(
   employee: Employee,
   entries: TimeEntry[],
   rules: PayrollRules,
   loanDeduction = 0,
   manualAdjustment = 0,
-)/** Cuota de préstamo del período; se calcula fuera para no acoplar el motor
- *  de horas al de préstamos. */
-: EmployeeSummary {
+  segments?: ModalitySegment[],
+): EmployeeSummary {
   const empEntries = entries.filter((e) => e.employeeId === employee.id)
 
   let regularHours = 0
@@ -225,11 +234,37 @@ export function calcEmployeeSummary(
   const isDaily = employee.paymentType === "daily"
   const isFixed = employee.paymentType === "fixed"
 
+  // Base imponible acumulada por tramo de modalidad: cada aporte a
+  // `regularPay` se anota también con la fecha en que se devengó.
+  const split = segments && segments.length > 1 ? segments : null
+  const segmentIndex = (date: string) => {
+    if (!split) return 0
+    const i = split.findIndex((s) => date >= s.start && date <= s.end)
+    return i === -1 ? split.length - 1 : i
+  }
+  const taxable = (split ?? [null]).map(() => 0)
+  const addTaxable = (date: string, amount: number) => {
+    regularPay += amount
+    taxable[segmentIndex(date)] += amount
+  }
+
   // El salario fijo se otorga completo desde el arranque: las entradas de
   // trabajo no le suman nada porque ya está incluido, y solo una ausencia lo
   // recorta dentro del bucle. Sin esto, un colaborador con salario fijo
   // cobraría cero si no llegara a registrar ni un solo día.
-  if (isFixed) regularPay = employee.fixedSalary
+  if (isFixed) {
+    if (split) {
+      // Partido por días calendario de cada tramo.
+      const days = split.reduce((n, s) => n + s.days, 0)
+      split.forEach((s, i) => {
+        const part = days > 0 ? employee.fixedSalary * (s.days / days) : 0
+        regularPay += part
+        taxable[i] += part
+      })
+    } else {
+      addTaxable("", employee.fixedSalary)
+    }
+  }
   const dayRate = isFixed ? fixedDayRate(employee) : 0
 
   for (const entry of empEntries) {
@@ -251,7 +286,7 @@ export function calcEmployeeSummary(
         // Tarifa fija por día trabajado: no hay horas extra, las horas
         // registradas quedan solo como referencia de asistencia.
         regularHours += total
-        regularPay += employee.dailyRate
+        addTaxable(entry.date, employee.dailyRate)
 
         if (entry.dayType === "feriado") {
           holidayHours += total
@@ -260,7 +295,7 @@ export function calcEmployeeSummary(
       } else {
         const { regular, overtime } = splitHours(total, rules.overtimeThreshold)
         regularHours += regular
-        regularPay += regular * employee.hourlyRate
+        addTaxable(entry.date, regular * employee.hourlyRate)
         overtimeHours += overtime
         overtimePay += overtime * employee.hourlyRate * entry.overtimeRate
 
@@ -273,7 +308,7 @@ export function calcEmployeeSummary(
     } else if (isFixed && entry.dayType === "ausencia") {
       // La única entrada que le cuesta dinero a un salario fijo: sin esto,
       // "ausencia" dejaría de significar nada distinto de un día libre.
-      regularPay -= dayRate
+      addTaxable(entry.date, -dayRate)
     } else if (isFixed) {
       // Vacaciones, feriado no trabajado e incapacidad: el salario fijo ya los
       // cubre sin importar los interruptores de Configuración, que solo
@@ -290,22 +325,38 @@ export function calcEmployeeSummary(
       const paid = paidLeaveHours(entry.dayType, rules)
       if (paid > 0) {
         leaveHours += paid
-        regularPay += isDaily ? employee.dailyRate : paid * employee.hourlyRate
+        addTaxable(entry.date, isDaily ? employee.dailyRate : paid * employee.hourlyRate)
       }
     }
   }
 
   // Solo puede quedar negativo un salario fijo con más ausencias que días
   // tiene la quincena; el resto de tipos de pago nunca resta.
+  const rawRegularPay = regularPay
   regularPay = Math.max(0, regularPay)
 
   // El bruto es el salario del período; las horas extra van por separado
   // porque son un pago adicional, no parte del sueldo.
   const grossSalary = regularPay + holidayPay
-  // Descuentos solo sobre salario base (horas regulares y días pagados), NO sobre recargos
-  const socialSecurityDeduction =
-    regularPay * (employee.socialSecurityRate / 100)
-  const educationDeduction = regularPay * (employee.educationRate / 100)
+  // Descuentos solo sobre salario base (horas regulares y días pagados), NO
+  // sobre recargos. En una quincena partida, cada tramo con sus porcentajes;
+  // si el tope a cero recortó la base, el recorte se reparte igual.
+  let socialSecurityDeduction: number
+  let educationDeduction: number
+  if (split) {
+    const scale = rawRegularPay > 0 ? regularPay / rawRegularPay : 0
+    socialSecurityDeduction = split.reduce(
+      (sum, s, i) => sum + taxable[i] * scale * (s.socialSecurityRate / 100),
+      0,
+    )
+    educationDeduction = split.reduce(
+      (sum, s, i) => sum + taxable[i] * scale * (s.educationRate / 100),
+      0,
+    )
+  } else {
+    socialSecurityDeduction = regularPay * (employee.socialSecurityRate / 100)
+    educationDeduction = regularPay * (employee.educationRate / 100)
+  }
 
   // Un préstamo no puede dejar el pago en negativo: si la cuota supera lo que
   // queda por entregar, se cobra solo hasta donde alcanza y el resto se arrastra
@@ -350,6 +401,33 @@ export function calcEmployeeSummary(
   }
 }
 
+/**
+ * Planilla de un colaborador en una quincena, con la modalidad que le
+ * correspondía: una sola, o repartida por tramos si cambió a mitad de período.
+ */
+export function calcPeriodSummary(
+  employee: Employee,
+  periodEntries: TimeEntry[],
+  period: PayPeriod,
+  rules: PayrollRules,
+  loanDeduction = 0,
+  manualAdjustment = 0,
+): EmployeeSummary {
+  if (!employee.modalityHistory?.length) {
+    return calcEmployeeSummary(employee, periodEntries, rules, loanDeduction, manualAdjustment)
+  }
+  const segments = modalitySegments(employee, period)
+  const summary = calcEmployeeSummary(
+    employeeForPeriod(employee, period),
+    periodEntries,
+    rules,
+    loanDeduction,
+    manualAdjustment,
+    segments,
+  )
+  return { ...summary, modalityKey: segmentsKey(segments) }
+}
+
 export function calcPeriodSummaries(
   employees: Employee[],
   entries: TimeEntry[],
@@ -363,9 +441,11 @@ export function calcPeriodSummaries(
   return employees
     .filter((e) => e.active)
     .map((emp) =>
-      calcEmployeeSummary(
+      // Cada quincena paga con la modalidad que regía entonces, no con la de hoy.
+      calcPeriodSummary(
         emp,
         periodEntries,
+        period,
         rules,
         loanDeductionFor(emp.id, period, loans),
         adjustmentTotalFor(emp.id, period, adjustments),

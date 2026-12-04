@@ -1,13 +1,22 @@
 import { useMemo, useState } from "react"
 import type {
+  ClosedPeriod,
   Employee,
   EmployeeCategory,
+  PayPeriod,
   PaymentType,
   WeeklySchedule,
 } from "../types"
 import { defaultWeeklySchedule } from "../store"
 import { fmtHours, initials } from "../utils/calculations"
-import { formatDate } from "../utils/dates"
+import { formatDate, todayISO } from "../utils/dates"
+import {
+  MODALITY_LABEL,
+  findModalityMismatches,
+  syncCurrentModality,
+} from "../utils/modality"
+import type { ModalityMismatch } from "../utils/modality"
+import { ModalityHistoryPanel, ModalityReviewCard } from "./ModalidadLaboral"
 import { positionOptions } from "../utils/positions"
 import {
   describeSchedule,
@@ -40,6 +49,12 @@ interface Props {
    * planillas ya pagadas.
    */
   history: Map<string, number>
+  /** Quincenas cerradas, para señalar las que no cuadran con el historial de modalidad. */
+  closedPeriods: ClosedPeriod[]
+  /** Lleva a una quincena para revisarla o reabrirla. */
+  onOpenPeriod: (period: PayPeriod) => void
+  /** Reabre y vuelve a cerrar una quincena con el historial de modalidad. */
+  onRecalculate: (period: PayPeriod) => void
   onChange: (employees: Employee[]) => void
   onNotify: (text: string, tone?: Tone) => void
 }
@@ -61,6 +76,7 @@ const emptyEmployee = (): Draft => ({
   socialSecurityRate: 9.75,
   educationRate: 1.25,
   active: true,
+  modalityHistory: [],
 })
 
 interface GroupDef {
@@ -88,6 +104,9 @@ const GROUPS: GroupDef[] = [
 export default function Empleados({
   employees,
   history,
+  closedPeriods,
+  onOpenPeriod,
+  onRecalculate,
   onChange,
   onNotify,
 }: Props) {
@@ -101,6 +120,20 @@ export default function Empleados({
   const positionSuggestions = useMemo(
     () => positionOptions(employees),
     [employees],
+  )
+
+  const mismatches = useMemo(
+    () => findModalityMismatches(employees, closedPeriods),
+    [employees, closedPeriods],
+  )
+
+  // Lo que el borrador dejaría por revisar, antes de guardarlo.
+  const draftMismatches = useMemo(
+    () =>
+      editing && showForm
+        ? findModalityMismatches([{ ...form, id: editing.id }], closedPeriods)
+        : [],
+    [editing, showForm, form, closedPeriods],
   )
 
   const filtered = useMemo(() => {
@@ -160,11 +193,19 @@ export default function Empleados({
     }
     if (editing) {
       onChange(
-        employees.map((e) => (e.id === editing.id ? { ...e, ...form } : e)),
+        employees.map((e) =>
+          e.id === editing.id
+            ? // El id siempre el original: el borrador no debe poder cambiarlo.
+              syncCurrentModality({ ...e, ...form, id: e.id }, todayISO())
+            : e,
+        ),
       )
       onNotify("Colaborador actualizado")
     } else {
-      onChange([...employees, { ...form, id: crypto.randomUUID() }])
+      onChange([
+        ...employees,
+        syncCurrentModality({ ...form, id: crypto.randomUUID() }, todayISO()),
+      ])
       onNotify("Colaborador agregado")
     }
     setShowForm(false)
@@ -223,6 +264,12 @@ export default function Empleados({
             Nuevo colaborador
           </Button>
         }
+      />
+
+      <ModalityReviewCard
+        mismatches={mismatches}
+        onOpenPeriod={onOpenPeriod}
+        onRecalculate={onRecalculate}
       />
 
       {employees.length > 3 && (
@@ -337,6 +384,8 @@ export default function Empleados({
                 setForm={setForm}
                 setCategory={setCategory}
                 positionSuggestions={positionSuggestions}
+                isEditing={editing !== null}
+                mismatches={draftMismatches}
               />
             ) : (
               <div className="space-y-3">
@@ -531,6 +580,8 @@ interface DatosTabProps {
   setForm: React.Dispatch<React.SetStateAction<Draft>>
   setCategory: (c: EmployeeCategory) => void
   positionSuggestions: string[]
+  isEditing: boolean
+  mismatches: ModalityMismatch[]
 }
 
 function DatosTab({
@@ -538,7 +589,12 @@ function DatosTab({
   setForm,
   setCategory,
   positionSuggestions,
+  isEditing,
+  mismatches,
 }: DatosTabProps) {
+  // Con historial, la modalidad se cambia con fecha desde el panel de abajo:
+  // editarla aquí reescribiría también las quincenas anteriores.
+  const hasHistory = (form.modalityHistory ?? []).length > 0
   return (
     <div className="space-y-4">
       <div className="grid sm:grid-cols-2 gap-4">
@@ -595,21 +651,41 @@ function DatosTab({
           </datalist>
         </Field>
 
-        <Field label="Categoría">
-          <Segmented
-            value={form.category}
-            onChange={setCategory}
-            options={[
-              {
-                value: "profesional" as EmployeeCategory,
-                label: "Serv. profesional",
-              },
-              {
-                value: "empleado" as EmployeeCategory,
-                label: "Empleado regular",
-              },
-            ]}
-          />
+        <Field
+          label={hasHistory ? "Modalidad vigente hoy" : "Categoría"}
+          hint={
+            hasHistory
+              ? "Se cambia con «Registrar cambio» en el historial de abajo."
+              : isEditing
+                ? "Cambiarla aquí afecta a todas las quincenas abiertas. Si cambió a partir de una fecha, usa «Registrar cambio» abajo."
+                : undefined
+          }
+        >
+          {hasHistory ? (
+            <div className="flex items-center gap-2 px-3 py-2 bg-sunken rounded-xl text-sm font-semibold text-fg">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  form.category === "profesional" ? "bg-violet" : "bg-ok"
+                }`}
+              />
+              {MODALITY_LABEL[form.category]}
+            </div>
+          ) : (
+            <Segmented
+              value={form.category}
+              onChange={setCategory}
+              options={[
+                {
+                  value: "profesional" as EmployeeCategory,
+                  label: "Serv. profesional",
+                },
+                {
+                  value: "empleado" as EmployeeCategory,
+                  label: "Empleado regular",
+                },
+              ]}
+            />
+          )}
         </Field>
 
         <Field label="Método de pago">
@@ -686,7 +762,7 @@ function DatosTab({
         )}
       </div>
 
-      {form.category === "empleado" ? (
+      {hasHistory ? null : form.category === "empleado" ? (
         <div className="bg-amber-soft border border-line rounded-2xl p-4 space-y-3">
           <p className="text-xs font-bold text-amber uppercase tracking-wide">
             Descuentos sobre el salario base
@@ -735,6 +811,14 @@ function DatosTab({
           <strong>Sin descuentos</strong> de seguro social ni educativo para
           servicios profesionales.
         </p>
+      )}
+
+      {isEditing && (
+        <ModalityHistoryPanel
+          form={form}
+          setForm={setForm}
+          mismatches={mismatches}
+        />
       )}
     </div>
   )

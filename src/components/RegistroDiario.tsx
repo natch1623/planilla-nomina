@@ -6,7 +6,7 @@ import type { PayrollRules } from "../utils/calculations"
 import {
   DAY_TYPE_META,
   DAY_TYPES,
-  calcEmployeeSummary,
+  calcPeriodSummary,
   calcWorkedHours,
   fixedDayRate,
   fmt,
@@ -428,9 +428,10 @@ export default function RegistroDiario({
   const totalsFor = useMemo(() => {
     const map = new Map<string, RowTotals>()
     for (const emp of activeEmployees) {
-      const summary = calcEmployeeSummary(
+      const summary = calcPeriodSummary(
         emp,
         periodEntries,
+        period,
         rules,
         loanDeductionFor(emp.id, period, loans),
       )

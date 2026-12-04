@@ -1,5 +1,6 @@
-import type { AppData, ClosedPeriod, EmployeeSummary } from "../types"
+import type { AppData, ClosedPeriod, EmployeeSummary, PayPeriod } from "../types"
 import { getPeriodDates, periodKey } from "../store"
+import { calcPeriodSummaries, rulesFrom } from "./calculations"
 import { clearLoanCharges, recordLoanCharges } from "./loans"
 
 export function closePayroll(data: AppData, summaries: EmployeeSummary[]): AppData {
@@ -33,6 +34,33 @@ export function reopenPayroll(data: AppData): AppData {
   return { ...data, loans: clearLoanCharges(data.loans, data.currentPeriod),
     closedPeriods: data.closedPeriods.filter(c => c.key !== key),
     payrollArchives: [...data.payrollArchives, structuredClone(closed)] }
+}
+
+/**
+ * Vuelve a calcular una quincena ya cerrada con el historial de modalidad de
+ * hoy: la reabre y la cierra de nuevo en un solo paso. El cierre anterior
+ * queda en `payrollArchives`, como al reabrir a mano.
+ *
+ * Solo cambia la modalidad. Tarifas, salarios, reglas y asistencia salen de
+ * la foto del cierre, para que corregir el seguro no arrastre de paso un
+ * aumento de sueldo posterior a esa quincena.
+ */
+export function recalculateClosedPeriod(data: AppData, period: PayPeriod): AppData {
+  const key = periodKey(period)
+  const closed = data.closedPeriods.find(c => c.key === key)
+  if (!closed) throw new Error("La quincena no está cerrada.")
+  const reopened = reopenPayroll({ ...data, currentPeriod: period })
+  const history = new Map(data.employees.map(e => [e.id, e.modalityHistory ?? []]))
+  const snap = closed.snapshot
+  const employees = (snap?.employees ?? data.employees).map(e =>
+    history.has(e.id) ? { ...e, modalityHistory: history.get(e.id) } : e)
+  const source: AppData = snap
+    ? { ...reopened, ...snap, employees, loans: reopened.loans, timeEntries: reopened.timeEntries, manualAdjustments: reopened.manualAdjustments }
+    : { ...reopened, employees }
+  const summaries = calcPeriodSummaries(source.employees, source.timeEntries, period, rulesFrom(source), source.loans, source.manualAdjustments)
+  const reclosed = closePayroll(source, summaries)
+  // Solo cambian los cierres y las cuotas cobradas; el resto queda como estaba.
+  return { ...data, loans: reclosed.loans, closedPeriods: reclosed.closedPeriods, payrollArchives: reclosed.payrollArchives }
 }
 
 export function payrollReportData(data: AppData): AppData {

@@ -29,7 +29,8 @@ import {
 import { StorageFailure } from "./persistence"
 import StorageRecovery from "./components/StorageRecovery"
 import { calcPeriodSummaries, rulesFrom } from "./utils/calculations"
-import { payrollReportData } from "./utils/payrollClosure"
+import { payrollReportData, recalculateClosedPeriod } from "./utils/payrollClosure"
+import { periodLabel } from "./store"
 import { overdueBills } from "./utils/fixedExpenses"
 import { todayISO } from "./utils/dates"
 import { useCloud } from "./cloud/useCloud"
@@ -887,6 +888,20 @@ export default function App() {
             <Empleados
               employees={data.employees}
               history={employeeHistory}
+              closedPeriods={data.closedPeriods}
+              onOpenPeriod={(p) => {
+                // Reabrir vive en Configuración, junto al cierre de la quincena.
+                setPeriod(p)
+                setTab("config")
+              }}
+              onRecalculate={(p) => {
+                try {
+                  setData(recalculateClosedPeriod(data, p))
+                  push(`${periodLabel(p)} recalculada con la modalidad del historial`)
+                } catch (err) {
+                  push(err instanceof Error ? err.message : "No se pudo recalcular", "danger")
+                }
+              }}
               onChange={(employees) => setData((d) => ({ ...d, employees }))}
               onNotify={push}
             />
