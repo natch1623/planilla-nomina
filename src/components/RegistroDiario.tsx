@@ -175,20 +175,64 @@ function TimeInput({
   disabled?: boolean
   ariaLabel?: string
 }) {
+  // El campo nativo sigue el idioma del navegador: en español muestra 24 h y
+  // no dice si es de mañana o de tarde. La marca AM/PM se pinta aparte, en el
+  // lugar del reloj nativo, y al tocarla pasa la hora a la otra mitad del día
+  // (04:00 ↔ 16:00): el error más común al marcar.
+  const hour = value ? Number(value.slice(0, 2)) : NaN
+  const meridiem = value ? (hour < 12 ? "AM" : "PM") : ""
+  function flipMeridiem() {
+    const flipped = String((hour + 12) % 24).padStart(2, "0")
+    onChange(flipped + value.slice(2))
+  }
   return (
     <span className="flex items-center gap-1 min-w-0">
-      <input
-        type="time"
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-        autoFocus={autoFocus}
-        aria-label={ariaLabel}
-        aria-invalid={!value || undefined}
-        className={`${inputNumClass} ${compact ? "w-auto py-1 text-xs" : "py-1.5 min-w-0"} ${
-          value ? "" : "border-danger! bg-danger-soft! text-danger!"
-        }`}
-      />
+      <span className="relative min-w-0 flex-1">
+        <input
+          type="time"
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+          autoFocus={autoFocus}
+          aria-label={
+            ariaLabel && meridiem ? `${ariaLabel} (${meridiem})` : ariaLabel
+          }
+          aria-invalid={!value || undefined}
+          className={`${inputNumClass} ${
+            compact ? "w-auto py-1 text-xs" : "py-1.5 min-w-0"
+          } ${meridiem ? `time-ampm ${compact ? "pr-9" : "pr-12"}` : ""} ${
+            value ? "" : "border-danger! bg-danger-soft! text-danger!"
+          }`}
+        />
+        {meridiem && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={flipMeridiem}
+            title={
+              disabled
+                ? meridiem === "AM"
+                  ? "Antes del mediodía"
+                  : "Después del mediodía"
+                : `Cambiar a ${meridiem === "AM" ? "PM" : "AM"}`
+            }
+            aria-label={`${meridiem}. Cambiar ${what} a ${
+              meridiem === "AM" ? "PM" : "AM"
+            }`}
+            className={`absolute top-1/2 -translate-y-1/2 rounded-md font-bold tracking-wide disabled:cursor-default ${
+              compact
+                ? "right-1.5 px-1 py-px text-[9px]"
+                : "right-2 px-1.5 py-0.5 text-[11px]"
+            } ${
+              meridiem === "AM"
+                ? "bg-amber-soft text-amber enabled:hover:ring-1 enabled:hover:ring-amber"
+                : "bg-violet-soft text-violet enabled:hover:ring-1 enabled:hover:ring-violet"
+            }`}
+          >
+            {meridiem}
+          </button>
+        )}
+      </span>
       {!disabled && value && (
         <button
           type="button"
