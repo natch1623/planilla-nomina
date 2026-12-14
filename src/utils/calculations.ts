@@ -428,6 +428,19 @@ export function calcPeriodSummary(
   return { ...summary, modalityKey: segmentsKey(segments) }
 }
 
+/**
+ * Quiénes entran en una quincena: los activos y, además, los desactivados que
+ * tienen algún registro en ella. Desactivar a alguien lo saca de las quincenas
+ * nuevas, pero sus horas ya trabajadas se siguen viendo y pagando.
+ */
+export function employeesInPeriod(
+  employees: Employee[],
+  periodEntries: TimeEntry[],
+): Employee[] {
+  const withEntries = new Set(periodEntries.map((e) => e.employeeId))
+  return employees.filter((e) => e.active || withEntries.has(e.id))
+}
+
 export function calcPeriodSummaries(
   employees: Employee[],
   entries: TimeEntry[],
@@ -438,9 +451,7 @@ export function calcPeriodSummaries(
 ): EmployeeSummary[] {
   const { start, end } = getPeriodDates(period)
   const periodEntries = entries.filter((e) => e.date >= start && e.date <= end)
-  return employees
-    .filter((e) => e.active)
-    .map((emp) =>
+  return employeesInPeriod(employees, periodEntries).map((emp) =>
       // Cada quincena paga con la modalidad que regía entonces, no con la de hoy.
       calcPeriodSummary(
         emp,

@@ -10,6 +10,7 @@ import {
   calcWorkedHours,
   fixedDayRate,
   fmt,
+  employeesInPeriod,
   fmtHours,
   initials,
   MISSING_TIME_LABEL,
@@ -304,9 +305,21 @@ export default function RegistroDiario({
 }: Props) {
   const { start, end } = getPeriodDates(period)
   const dates = useMemo(() => datesBetween(start, end), [start, end])
+  const periodEntries = useMemo(
+    () => entries.filter((e) => e.date >= start && e.date <= end),
+    [entries, start, end],
+  )
+  // Los desactivados siguen apareciendo en las quincenas donde tienen horas,
+  // para que su registro no se pierda de vista ni de la planilla.
   const activeEmployees = useMemo(
-    () => employees.filter((e) => e.active),
-    [employees],
+    () => employeesInPeriod(employees, periodEntries),
+    [employees, periodEntries],
+  )
+  // El llenado rápido solo crea días nuevos: no tiene sentido para quien ya
+  // no trabaja aquí.
+  const fillableEmployees = useMemo(
+    () => activeEmployees.filter((e) => e.active),
+    [activeEmployees],
   )
 
   const [view, setView] = useState<"grid" | "day" | "employee">(() =>
@@ -395,7 +408,7 @@ export default function RegistroDiario({
   }
 
   function handleFill(opts: FillOptions) {
-    const targets = resolveFillTargets(activeEmployees, dates, opts)
+    const targets = resolveFillTargets(fillableEmployees, dates, opts)
     const result = applyFill(entries, targets, opts)
     onChange(result.entries)
     setFillFor(null)
@@ -416,11 +429,6 @@ export default function RegistroDiario({
     )
     onNotify("Fila vaciada", "amber")
   }
-
-  const periodEntries = useMemo(
-    () => entries.filter((e) => e.date >= start && e.date <= end),
-    [entries, start, end],
-  )
 
   // El pago se calcula con la misma función que usa la planilla real, así el
   // total que se ve aquí mientras se registra nunca puede divergir del que
@@ -517,7 +525,7 @@ export default function RegistroDiario({
             <Button
               variant="primary"
               icon="bolt"
-              onClick={() => setFillFor(activeEmployees.map((e) => e.id))}
+              onClick={() => setFillFor(fillableEmployees.map((e) => e.id))}
             >
               Llenado rápido
             </Button>
@@ -638,7 +646,7 @@ export default function RegistroDiario({
 
       {fillFor && !readOnly && (
         <LlenadoRapido
-          employees={activeEmployees}
+          employees={fillableEmployees}
           dates={dates}
           entries={entries.filter((e) => e.date >= start && e.date <= end)}
           preselected={fillFor}
@@ -880,19 +888,26 @@ function GridView({
                         title={emp.name}
                       >
                         {emp.name}
+                        {!emp.active && (
+                          <span className="block text-[10px] font-medium text-subtle">
+                            Inactivo
+                          </span>
+                        )}
                       </span>
                       {!readOnly && (
                         // Flotan sobre el nombre al pasar el mouse para no
                         // quitarle ancho a la columna.
                         <span className="absolute right-0 top-1/2 -translate-y-1/2 flex rounded-md bg-surface shadow-card opacity-0 pointer-events-none group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity">
-                          <button
-                            onClick={() => onFillRow(emp.id)}
-                            title={`Llenar la quincena de ${emp.name}`}
-                            aria-label={`Llenar la quincena de ${emp.name}`}
-                            className="p-1 rounded text-muted hover:text-brand"
-                          >
-                            <Icon name="bolt" className="w-3.5 h-3.5" />
-                          </button>
+                          {emp.active && (
+                            <button
+                              onClick={() => onFillRow(emp.id)}
+                              title={`Llenar la quincena de ${emp.name}`}
+                              aria-label={`Llenar la quincena de ${emp.name}`}
+                              className="p-1 rounded text-muted hover:text-brand"
+                            >
+                              <Icon name="bolt" className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             onClick={() => onClearRow(emp.id)}
                             title={`Vaciar la quincena de ${emp.name}`}
@@ -1351,9 +1366,11 @@ function EmployeeView({
 
           {!readOnly && (
             <div className="flex items-center gap-2">
-              <Button size="sm" icon="bolt" onClick={() => onFill(employee.id)}>
-                Llenado rápido
-              </Button>
+              {employee.active && (
+                <Button size="sm" icon="bolt" onClick={() => onFill(employee.id)}>
+                  Llenado rápido
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="ghost"

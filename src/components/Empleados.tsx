@@ -116,6 +116,7 @@ export default function Empleados({
   const [tab, setTab] = useState<FormTab>("datos")
   const [query, setQuery] = useState("")
   const [pendingDelete, setPendingDelete] = useState<Employee | null>(null)
+  const [showHidden, setShowHidden] = useState(false)
 
   const positionSuggestions = useMemo(
     () => positionOptions(employees),
@@ -216,7 +217,9 @@ export default function Empleados({
       employees.map((e) => (e.id === emp.id ? { ...e, active: !e.active } : e)),
     )
     onNotify(
-      emp.active ? `${emp.name} desactivado` : `${emp.name} activado`,
+      emp.active
+        ? `${emp.name} desactivado · pasa a Ocultos`
+        : `${emp.name} activado`,
       emp.active ? "amber" : "ok",
     )
   }
@@ -253,6 +256,11 @@ export default function Empleados({
   }
 
   const activeCount = employees.filter((e) => e.active).length
+  // Los desactivados salen de las listas principales a una sección plegada:
+  // no estorban a diario, pero siguen a mano para reactivarlos o consultarlos.
+  const visible = filtered.filter((e) => e.active)
+  const hidden = filtered.filter((e) => !e.active)
+  const hiddenOpen = showHidden || (query.trim() !== "" && hidden.length > 0)
 
   return (
     <div className="space-y-6">
@@ -300,7 +308,7 @@ export default function Empleados({
         />
       ) : (
         GROUPS.map(({ category, label, tone, avatar }) => {
-          const list = filtered.filter((e) => e.category === category)
+          const list = visible.filter((e) => e.category === category)
           return (
             <section key={category}>
               <div className="flex items-center gap-2 mb-3">
@@ -337,6 +345,49 @@ export default function Empleados({
             </section>
           )
         })
+      )}
+
+      {hidden.length > 0 && (
+        <section className="pt-2 border-t border-line">
+          <button
+            type="button"
+            onClick={() => setShowHidden((v) => !v)}
+            aria-expanded={hiddenOpen}
+            className="flex items-center gap-2 mt-3 mb-3 text-xs font-bold uppercase tracking-widest text-muted hover:text-fg"
+          >
+            <Icon
+              name="chevronRight"
+              className={`w-4 h-4 transition-transform ${hiddenOpen ? "rotate-90" : ""}`}
+            />
+            <Icon name="eyeOff" className="w-4 h-4" />
+            Ocultos
+            <Badge tone="muted">{hidden.length}</Badge>
+          </button>
+          {hiddenOpen && (
+            <>
+              <p className="text-xs text-muted mb-3">
+                Colaboradores desactivados. No aparecen en las quincenas nuevas,
+                pero sí en las que tienen horas registradas, así que su
+                historial se conserva.
+              </p>
+              <div className="grid gap-2.5 md:grid-cols-2">
+                {hidden.map((emp) => (
+                  <EmployeeCard
+                    key={emp.id}
+                    employee={emp}
+                    avatar={
+                      GROUPS.find((g) => g.category === emp.category)?.avatar ??
+                      "bg-ok"
+                    }
+                    onEdit={openEdit}
+                    onToggleActive={toggleActive}
+                    onDelete={setPendingDelete}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </section>
       )}
 
       {showForm && (
