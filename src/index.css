@@ -269,14 +269,6 @@ body {
 /* ---------------------------------------------------------------
    Detalles
    --------------------------------------------------------------- */
-/* Los campos de hora con marca AM/PM propia: si el navegador está en un idioma
-   de 12 h no debe pintar la suya también, y el reloj nativo cede su lugar a
-   la marca (la hora se sigue escribiendo con el teclado). */
-.time-ampm::-webkit-datetime-edit-ampm-field,
-.time-ampm::-webkit-calendar-picker-indicator {
-  display: none;
-}
-
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;

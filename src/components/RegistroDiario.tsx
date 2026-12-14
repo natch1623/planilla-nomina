@@ -20,6 +20,13 @@ import {
 } from "../utils/calculations"
 import type { MissingTime } from "../utils/calculations"
 import {
+  flipMeridiem,
+  format12h,
+  meridiemOf,
+  parseTimeText,
+} from "../utils/timeText"
+import type { Meridiem } from "../utils/timeText"
+import {
   datesBetween,
   dayName,
   dayNameLong,
@@ -154,9 +161,9 @@ function DayTag({ type, short = false }: { type: DayType; short?: boolean }) {
 }
 
 /**
- * Campo de hora que se puede dejar vacío a propósito. El campo nativo no trae
- * un botón para borrarse en todos los navegadores, así que se agrega uno; vacío
- * se pinta en rojo para que se note que el día queda pendiente.
+ * Campo de hora que se puede dejar vacío a propósito, con un botón para
+ * borrarlo; vacío se pinta en rojo para que se note que el día queda
+ * pendiente.
  */
 function TimeInput({
   value,
@@ -175,40 +182,70 @@ function TimeInput({
   disabled?: boolean
   ariaLabel?: string
 }) {
-  // El campo nativo sigue el idioma del navegador: en español muestra 24 h y
-  // no dice si es de mañana o de tarde. La marca AM/PM se pinta aparte, en el
-  // lugar del reloj nativo, y al tocarla pasa la hora a la otra mitad del día
-  // (04:00 ↔ 16:00): el error más común al marcar.
-  const hour = value ? Number(value.slice(0, 2)) : NaN
-  const meridiem = value ? (hour < 12 ? "AM" : "PM") : ""
-  function flipMeridiem() {
-    const flipped = String((hour + 12) % 24).padStart(2, "0")
-    onChange(flipped + value.slice(2))
-  }
+  // Campo de texto y no el nativo: el nativo sigue el idioma del navegador,
+  // no deja escribir "21" para las 9 de la noche y esconde la mañana/tarde.
+  // Aquí se escribe como se quiera ("21", "2130", "9:30", "9pm") y se ve en
+  // 12 h con su marca AM/PM, que al tocarla pasa a la otra mitad del día.
+  const [draft, setDraft] = useState<string | null>(null)
+  const [keep, setKeep] = useState<Meridiem | "">("")
+  const meridiem = meridiemOf(value)
+  const invalid = draft !== null && parseTimeText(draft, keep) === null
   return (
     <span className="flex items-center gap-1 min-w-0">
-      <span className="relative min-w-0 flex-1">
+      <span className={`relative min-w-0 ${compact ? "" : "flex-1"}`}>
         <input
-          type="time"
-          value={value}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="hh:mm"
+          value={draft ?? format12h(value)}
           disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
+          onFocus={(e) => {
+            setKeep(meridiem)
+            setDraft(format12h(value))
+            e.currentTarget.select()
+          }}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            const parsed = parseTimeText(e.target.value, keep)
+            if (parsed !== null && parsed !== value) onChange(parsed)
+          }}
+          onBlur={() => setDraft(null)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && draft !== null) {
+              // El primer Escape suelta lo escrito; el siguiente cierra el editor.
+              e.currentTarget.blur()
+              e.stopPropagation()
+            }
+          }}
           autoFocus={autoFocus}
+          title="Escribe la hora como quieras: 21, 2130, 9:30 o 9pm"
           aria-label={
             ariaLabel && meridiem ? `${ariaLabel} (${meridiem})` : ariaLabel
           }
-          aria-invalid={!value || undefined}
+          aria-invalid={!value || invalid || undefined}
           className={`${inputNumClass} ${
-            compact ? "w-auto py-1 text-xs" : "py-1.5 min-w-0"
-          } ${meridiem ? `time-ampm ${compact ? "pr-9" : "pr-12"}` : ""} ${
-            value ? "" : "border-danger! bg-danger-soft! text-danger!"
+            compact ? "w-[5.5rem] py-1 text-xs pr-9" : "py-1.5 min-w-0 pr-12"
+          } ${
+            invalid
+              ? "border-amber! focus:ring-amber-soft!"
+              : value
+                ? ""
+                : "border-danger! bg-danger-soft! text-danger!"
           }`}
         />
         {meridiem && (
           <button
             type="button"
             disabled={disabled}
-            onClick={flipMeridiem}
+            // Sin robarle el foco al campo, para seguir escribiendo después.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const flipped = flipMeridiem(value)
+              setKeep(meridiemOf(flipped))
+              if (draft !== null) setDraft(format12h(flipped))
+              onChange(flipped)
+            }}
             title={
               disabled
                 ? meridiem === "AM"
