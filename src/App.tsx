@@ -916,6 +916,13 @@ export default function App() {
               readOnly={!!closed}
               hidePay={restricted}
               onChange={(timeEntries) => setData((d) => ({ ...d, timeEntries }))}
+              // Con permisos limitados los datos llegan sin salarios: guardar la
+              // lista de colaboradores desde ahí subiría esa copia recortada.
+              onReorder={
+                restricted
+                  ? undefined
+                  : (employees) => setData((d) => ({ ...d, employees }))
+              }
               onNotify={push}
             />
           )}

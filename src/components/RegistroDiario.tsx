@@ -26,6 +26,8 @@ import {
   parseTimeText,
 } from "../utils/timeText"
 import type { Meridiem } from "../utils/timeText"
+import { applyEmployeeOrder } from "../utils/employeeOrder"
+import OrdenColaboradores from "./OrdenColaboradores"
 import {
   datesBetween,
   dayName,
@@ -81,6 +83,11 @@ interface Props {
    */
   hidePay?: boolean
   onChange: (entries: TimeEntry[]) => void
+  /**
+   * Guarda la lista de colaboradores con otro orden. Sin ella no se ofrece
+   * ordenar (p. ej. a quien entra con permisos limitados).
+   */
+  onReorder?: (employees: Employee[]) => void
   onNotify: (text: string, tone?: Tone) => void
 }
 
@@ -382,8 +389,10 @@ export default function RegistroDiario({
   readOnly,
   hidePay = false,
   onChange,
+  onReorder,
   onNotify,
 }: Props) {
+  const [ordering, setOrdering] = useState(false)
   const { start, end } = getPeriodDates(period)
   const dates = useMemo(() => datesBetween(start, end), [start, end])
   const periodEntries = useMemo(
@@ -580,6 +589,11 @@ export default function RegistroDiario({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {onReorder && fillableEmployees.length > 1 && (
+            <Button icon="sort" onClick={() => setOrdering(true)}>
+              Ordenar
+            </Button>
+          )}
           <Segmented
             value={view}
             onChange={setView}
@@ -722,6 +736,18 @@ export default function RegistroDiario({
           onNotify={onNotify}
           onDelete={() => deleteEntry(target.employeeId, target.date)}
           onClose={() => setTarget(null)}
+        />
+      )}
+
+      {ordering && onReorder && (
+        <OrdenColaboradores
+          employees={fillableEmployees}
+          onClose={() => setOrdering(false)}
+          onSave={(ids) => {
+            onReorder(applyEmployeeOrder(employees, ids))
+            setOrdering(false)
+            onNotify("Orden de colaboradores guardado")
+          }}
         />
       )}
 
