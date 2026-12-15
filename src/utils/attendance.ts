@@ -54,7 +54,7 @@ export function attendanceFor(
   employeeId: string,
   start: string,
   end: string,
-  employee: Pick<Employee, "paymentType">,
+  employee: Pick<Employee, "paymentType" | "trackHours">,
   rules: Pick<PayrollRules, "overtimeThreshold">,
 ): { records: AttendanceRecord[]; totalHours: number } {
   const byDate = new Map<string, TimeEntry[]>()
@@ -110,7 +110,11 @@ export function attendanceFor(
           : { regular: worked.total, overtime: 0 }
 
       const details: string[] = []
-      const missing = employee.paymentType === "hourly" ? missingTime(entry) : null
+      const missing =
+        employee.paymentType === "hourly" ||
+        (employee.paymentType === "fixed" && employee.trackHours)
+          ? missingTime(entry)
+          : null
       if (missing) details.push(MISSING_TIME_LABEL[missing])
       if (timed && worked.invalid) details.push("Registro inválido")
       if (lunchMinutes > 0) details.push(`Almuerzo ${lunchMinutes} min`)
@@ -164,7 +168,7 @@ export function attendanceRows(
   employeeId: string,
   start: string,
   end: string,
-  employee: Pick<Employee, "paymentType">,
+  employee: Pick<Employee, "paymentType" | "trackHours">,
   rules: Pick<PayrollRules, "overtimeThreshold">,
 ): { rows: string[][]; totalHours: number } {
   const { records, totalHours } = attendanceFor(

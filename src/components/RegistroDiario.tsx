@@ -12,9 +12,12 @@ import {
   fmt,
   employeesInPeriod,
   fmtHours,
+  hoursTowardGoal,
   initials,
   MISSING_TIME_LABEL,
   missingTime,
+  recordsHours,
+  requiredHoursFor,
   splitHours,
   usesSchedule,
 } from "../utils/calculations"
@@ -67,6 +70,20 @@ interface RowTotals {
   hours: number
   overtime: number
   pay: number
+  /** Horas que debe cumplir en la quincena (salario fijo con control); 0 = sin meta. */
+  goal: number
+  /** Horas que cuentan para esa meta: trabajadas más vacaciones, feriado e incapacidad. */
+  towardGoal: number
+}
+
+/** Horas que le faltan para la meta; 0 si la cumplió o no tiene. */
+function shortfall(t: RowTotals): number {
+  return t.goal > 0 ? Math.max(0, t.goal - t.towardGoal) : 0
+}
+
+/** Pagar extras solo aplica por hora: un salario fijo con horas no las cobra. */
+function paysOvertime(emp: Employee): boolean {
+  return emp.paymentType === "hourly"
 }
 
 interface Props {
@@ -538,6 +555,8 @@ export default function RegistroDiario({
         hours: summary.regularHours + summary.overtimeHours,
         overtime: summary.overtimeHours,
         pay: summary.totalPay,
+        goal: requiredHoursFor(emp),
+        towardGoal: hoursTowardGoal(summary),
       })
     }
     return map
@@ -550,8 +569,7 @@ export default function RegistroDiario({
     const list: { employee: Employee; date: string; missing: MissingTime }[] = []
     for (const entry of periodEntries) {
       const emp = byId.get(entry.employeeId)
-      if (!emp || emp.paymentType === "daily" || emp.paymentType === "fixed")
-        continue
+      if (!emp || !recordsHours(emp)) continue
       const missing = missingTime(entry)
       if (missing) list.push({ employee: emp, date: entry.date, missing })
     }
@@ -963,12 +981,15 @@ function GridView({
                 hours: 0,
                 overtime: 0,
                 pay: 0,
+                goal: 0,
+                towardGoal: 0,
               }
               // Por día y salario fijo comparten vista de cuadrícula: las horas
               // no son lo que determina el pago, así que no hay nada que
-              // mostrar en esa columna más que el tipo de día.
-              const isDaily = emp.paymentType === "daily"
-              const hidesHours = isDaily || emp.paymentType === "fixed"
+              // mostrar en esa columna más que el tipo de día. Salvo un
+              // salario fijo al que se le controla la jornada.
+              const hidesHours = !recordsHours(emp)
+              const missingHours = shortfall(totals)
               const rowBg = ri % 2 === 1 ? "bg-raised" : "bg-surface"
               const pendingCount = hidesHours
                 ? 0
@@ -1032,7 +1053,9 @@ function GridView({
                     const entry = getEntry(emp.id, d)
                     const worked = entry ? calcWorkedHours(entry) : null
                     const isOver =
-                      !!worked && worked.total > rules.overtimeThreshold
+                      !!worked &&
+                      paysOvertime(emp) &&
+                      worked.total > rules.overtimeThreshold
                     // Un día libre según el horario del colaborador se atenúa
                     // igual que el fin de semana: así un martes libre por
                     // horario especial se distingue de un martes sin registrar.
@@ -1174,7 +1197,28 @@ function GridView({
                           ) : (
                             <span className="text-subtle">—</span>
                           )}
+                          {totals.goal > 0 && (
+                            <span className="text-[10px] font-semibold text-muted">
+                              {" "}/ {fmtHours(totals.goal)}
+                            </span>
+                          )}
                         </div>
+                        {totals.goal > 0 && (
+                          <div
+                            className={`text-[10px] font-bold ${
+                              missingHours > 0 ? "text-amber" : "text-ok"
+                            }`}
+                            title={
+                              missingHours > 0
+                                ? `Le faltan ${fmtHours(missingHours)} para las ${fmtHours(totals.goal)} de la quincena`
+                                : "Cumplió las horas de la quincena"
+                            }
+                          >
+                            {missingHours > 0
+                              ? `faltan ${fmtHours(missingHours)}`
+                              : "✓ cumplidas"}
+                          </div>
+                        )}
                         <div className="text-[10px] text-muted">
                           {totals.days > 0 ? `${totals.days} d` : "—"}
                           {totals.overtime > 0 && (
@@ -1284,10 +1328,10 @@ function DayView({
             const entry = getEntry(emp.id, selectedDate)
             // Por día y salario fijo comparten esta vista: ninguno paga por
             // hora, así que no hay horas que calcular ni mostrar.
-            const hidesHours =
-              emp.paymentType === "daily" || emp.paymentType === "fixed"
+            const hidesHours = !recordsHours(emp)
             const worked = entry && !hidesHours ? calcWorkedHours(entry) : null
-            const isOver = !!worked && worked.total > rules.overtimeThreshold
+            const isOver =
+              !!worked && paysOvertime(emp) && worked.total > rules.overtimeThreshold
             const missing = entry && !hidesHours ? missingTime(entry) : null
             return (
               <li
@@ -1423,9 +1467,10 @@ function EmployeeView({
 
   // Por día y salario fijo no pagan por hora: pedir entrada y salida ahí solo
   // agrega ruido, igual que en la vista por día.
-  const hidesHours =
-    employee.paymentType === "daily" || employee.paymentType === "fixed"
+  const hidesHours = !recordsHours(employee)
   const registered = dates.filter((d) => getEntry(employee.id, d)).length
+  const goal = totals?.goal ?? 0
+  const missingHours = totals ? shortfall(totals) : 0
 
   return (
     <div className="space-y-3">
@@ -1494,7 +1539,13 @@ function EmployeeView({
           {[
             { label: "Días registrados", value: `${registered}/${dates.length}` },
             { label: "Días pagados", value: String(totals?.days ?? 0) },
-            { label: "Horas", value: fmtHours(totals?.hours ?? 0) },
+            {
+              label: "Horas",
+              value:
+                goal > 0
+                  ? `${fmtHours(totals?.hours ?? 0)} / ${fmtHours(goal)}`
+                  : fmtHours(totals?.hours ?? 0),
+            },
             { label: "Neto", value: `$${fmt(totals?.pay ?? 0)}` },
           ]
             .filter((t) => !hidePay || t.label !== "Neto")
@@ -1509,6 +1560,15 @@ function EmployeeView({
             </div>
           ))}
         </div>
+
+        {goal > 0 && (
+          <GoalBar
+            goal={goal}
+            done={totals?.towardGoal ?? 0}
+            missing={missingHours}
+            leave={(totals?.towardGoal ?? 0) - (totals?.hours ?? 0)}
+          />
+        )}
       </Card>
 
       <Card padded={false}>
@@ -1519,7 +1579,9 @@ function EmployeeView({
             const schedule = entry ? usesSchedule(entry.dayType) : false
             const worked = entry && schedule ? calcWorkedHours(entry) : null
             const isOver =
-              !!worked && !hidesHours && worked.total > rules.overtimeThreshold
+              !!worked &&
+              paysOvertime(employee) &&
+              worked.total > rules.overtimeThreshold
             const missing = entry && !hidesHours ? missingTime(entry) : null
 
             const update = (patch: Partial<TimeEntry>) => {
@@ -1684,6 +1746,51 @@ function EmployeeView({
   )
 }
 
+/** Avance de un salario fijo hacia las horas que debe cumplir en la quincena. */
+function GoalBar({
+  goal,
+  done,
+  missing,
+  leave,
+}: {
+  goal: number
+  done: number
+  missing: number
+  leave: number
+}) {
+  const pctDone = Math.min(100, goal > 0 ? (done / goal) * 100 : 0)
+  return (
+    <div className="mt-3">
+      <div className="flex items-baseline justify-between gap-2 text-xs mb-1">
+        <span className="font-semibold text-fg">
+          Jornada de la quincena: {fmtHours(done)} de {fmtHours(goal)}
+        </span>
+        <span className={`font-bold ${missing > 0 ? "text-amber" : "text-ok"}`}>
+          {missing > 0 ? `Faltan ${fmtHours(missing)}` : "Cumplida"}
+        </span>
+      </div>
+      <div
+        className="h-2 rounded-full bg-raised overflow-hidden"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={goal}
+        aria-valuenow={Math.min(done, goal)}
+        aria-label="Horas cumplidas de la quincena"
+      >
+        <div
+          className={`h-full rounded-full ${missing > 0 ? "bg-amber" : "bg-ok"}`}
+          style={{ width: `${pctDone}%` }}
+        />
+      </div>
+      <p className="text-[11px] text-muted mt-1">
+        Cobra su salario fijo igual; las horas son para controlar que cumpla.
+        {leave > 0.001 &&
+          ` Incluye ${fmtHours(leave)} de vacaciones, feriado o incapacidad.`}
+      </p>
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------- Editor */
 
 interface EntryEditorProps {
@@ -1742,7 +1849,10 @@ function EntryEditor({
   const isFixed = employee.paymentType === "fixed"
   const split = splitHours(worked.total, rules.overtimeThreshold)
   // Se puede guardar sin entrada o sin salida: queda como día pendiente.
-  const missing = isDaily || isFixed ? null : missingTime(form)
+  // Salario fijo con control de horas: se piden entrada y salida, pero el
+  // pago no cambia, así que no hay recargo de extras que elegir.
+  const tracksFixed = isFixed && recordsHours(employee)
+  const missing = recordsHours(employee) ? missingTime(form) : null
   const canSave = !schedule || !worked.invalid
 
   const PANEL_W = 300
@@ -1827,7 +1937,7 @@ function EntryEditor({
           ))}
         </div>
 
-        {schedule && (isDaily || isFixed) ? (
+        {schedule && (isDaily || (isFixed && !tracksFixed)) ? (
           // Por día o salario fijo: no hay nada que registrar en horas, así
           // que ni se piden ni se muestran — solo se confirma el tipo de día.
           // entryTime/exitTime quedan con el valor por defecto de blankEntry
@@ -1933,6 +2043,7 @@ function EntryEditor({
               </div>
             </div>
 
+            {!tracksFixed && (
             <Field label="Recargo de horas extra" className="mb-3">
               <div className="flex gap-1.5">
                 {[1.0, 1.25, 1.5, 2.0].map((r) => (
@@ -1951,6 +2062,7 @@ function EntryEditor({
                 ))}
               </div>
             </Field>
+            )}
 
             {/* Resultado y avisos */}
             {missing ? (
@@ -1969,6 +2081,24 @@ function EntryEditor({
                 El almuerzo consume el turno completo: no quedan horas que
                 pagar.
               </p>
+            ) : worked.total > 0 && tracksFixed ? (
+              <div className="rounded-xl p-2.5 mb-3 text-[11px] font-semibold bg-ok-soft text-ok">
+                {fmtHours(worked.total)} trabajadas
+                <span className="block font-normal mt-0.5">
+                  Suman a su jornada de la quincena; el pago es el salario fijo.
+                </span>
+                {form.dayType === "feriado" && (
+                  <span className="block font-normal mt-1">
+                    Incluye el recargo de feriado sobre la tarifa diaria
+                    equivalente.
+                  </span>
+                )}
+                {worked.crossesMidnight && (
+                  <span className="block font-normal mt-1 text-violet">
+                    ↷ Turno nocturno: la salida se cuenta al día siguiente.
+                  </span>
+                )}
+              </div>
             ) : worked.total > 0 ? (
               <div
                 className={`rounded-xl p-2.5 mb-3 text-[11px] font-semibold ${

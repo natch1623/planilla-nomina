@@ -6,8 +6,12 @@ import {
   calcTotals,
   calcWorkedHours,
   fmtHours,
+  hoursTowardGoal,
   missingTime,
   pct,
+  recordsHours,
+  requiredHoursFor,
+  scheduleHoursPerPeriod,
   spanHours,
   splitHours,
 } from "./calculations"
@@ -368,6 +372,61 @@ describe("calcEmployeeSummary (por día)", () => {
     )
 
     expect(s.regularPay).toBe(50)
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* Salario fijo con control de horas                                   */
+/* ------------------------------------------------------------------ */
+
+describe("salario fijo con control de horas", () => {
+  const tracked = employee({
+    paymentType: "fixed",
+    hourlyRate: 0,
+    fixedSalary: 400,
+    category: "profesional",
+    socialSecurityRate: 0,
+    educationRate: 0,
+    trackHours: true,
+    requiredHours: 88,
+  })
+
+  it("solo pide horas a quien cobra por hora o a un fijo con control", () => {
+    expect(recordsHours(employee())).toBe(true)
+    expect(recordsHours(tracked)).toBe(true)
+    expect(recordsHours({ ...tracked, trackHours: false })).toBe(false)
+    expect(recordsHours(employee({ paymentType: "daily" }))).toBe(false)
+  })
+
+  it("la meta solo vale con el control activado", () => {
+    expect(requiredHoursFor(tracked)).toBe(88)
+    expect(requiredHoursFor({ ...tracked, trackHours: false })).toBe(0)
+    expect(requiredHoursFor(employee({ requiredHours: 88, trackHours: true }))).toBe(0)
+  })
+
+  it("el pago sigue siendo el fijo aunque no cumpla las horas", () => {
+    const s = calcEmployeeSummary(tracked, [entry()], RULES)
+    expect(s.totalPay).toBe(400)
+    expect(hoursTowardGoal(s)).toBe(8)
+  })
+
+  it("vacaciones cuentan para la meta con la jornada estándar", () => {
+    const s = calcEmployeeSummary(
+      tracked,
+      [entry(), entry({ id: "te-2", date: "2026-08-04", dayType: "vacaciones" })],
+      RULES,
+    )
+    expect(hoursTowardGoal(s)).toBe(16)
+    expect(s.totalPay).toBe(400)
+  })
+
+  it("sugiere la meta a partir del horario semanal", () => {
+    // Horario estándar: lunes a viernes 8–17 con una hora de almuerzo = 40 h/semana.
+    const weekly = defaultWeeklySchedule().reduce(
+      (n, d) => (d.works ? n + spanHours(d.entryTime, d.exitTime, d.lunchBreak ? d.lunchDuration : 0).total : n),
+      0,
+    )
+    expect(scheduleHoursPerPeriod(tracked)).toBe(Math.round(((weekly * 15) / 7) * 2) / 2)
   })
 })
 

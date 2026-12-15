@@ -8,7 +8,7 @@ import type {
   WeeklySchedule,
 } from "../types"
 import { defaultWeeklySchedule } from "../store"
-import { fmtHours, initials } from "../utils/calculations"
+import { fmtHours, initials, scheduleHoursPerPeriod } from "../utils/calculations"
 import { formatDate, todayISO } from "../utils/dates"
 import {
   MODALITY_LABEL,
@@ -36,6 +36,7 @@ import {
   Modal,
   SectionTitle,
   Segmented,
+  Toggle,
   inputClass,
   inputNumClass,
 } from "./ui"
@@ -72,6 +73,8 @@ const emptyEmployee = (): Draft => ({
   hourlyRate: 0,
   dailyRate: 0,
   fixedSalary: 0,
+  trackHours: false,
+  requiredHours: 0,
   schedule: defaultWeeklySchedule(),
   socialSecurityRate: 9.75,
   educationRate: 1.25,
@@ -593,6 +596,16 @@ function EmployeeCard({
               ? `$${employee.fixedSalary.toFixed(2)}/quincena`
               : `$${employee.hourlyRate.toFixed(2)}/h`}
         </span>
+        {employee.paymentType === "fixed" && employee.trackHours && (
+          <span
+            className="text-muted"
+            title="Se registran sus horas para controlar la jornada; el pago es fijo"
+          >
+            {employee.requiredHours
+              ? `meta ${fmtHours(employee.requiredHours)}/quincena`
+              : "con registro de horas"}
+          </span>
+        )}
         {employee.category === "empleado" && (
           <span className="font-mono text-danger">
             −{(employee.socialSecurityRate + employee.educationRate).toFixed(2)}
@@ -621,6 +634,81 @@ function EmployeeCard({
         </button>
       </div>
     </Card>
+  )
+}
+
+/**
+ * Salario fijo con control de horas: cobra lo mismo cada quincena, pero se le
+ * anotan entrada y salida para ver si cumple la jornada que le corresponde.
+ */
+function FixedHoursControl({
+  form,
+  setForm,
+}: {
+  form: Draft
+  setForm: React.Dispatch<React.SetStateAction<Draft>>
+}) {
+  const suggested = scheduleHoursPerPeriod({ ...form, id: "" })
+  const on = !!form.trackHours
+  return (
+    <div className="border border-line rounded-2xl p-4 space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-fg">Registrar sus horas</p>
+          <p className="text-[11px] text-muted mt-0.5">
+            Se anotan entrada y salida en el registro, como a quien cobra por
+            hora, para controlar que cumpla su jornada. El pago sigue siendo el
+            salario fijo.
+          </p>
+        </div>
+        <Toggle
+          checked={on}
+          onChange={(v) =>
+            setForm((f) => ({
+              ...f,
+              trackHours: v,
+              // Al activarlo por primera vez se propone lo que da su horario.
+              requiredHours: v && !f.requiredHours ? suggested : f.requiredHours,
+            }))
+          }
+          label="Registrar sus horas"
+        />
+      </div>
+      {on && (
+        <Field
+          label="Horas que debe cumplir por quincena"
+          hint={
+            <>
+              Su horario semanal da unas {fmtHours(suggested)} por quincena.{" "}
+              {suggested > 0 && form.requiredHours !== suggested && (
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, requiredHours: suggested }))}
+                  className="font-semibold text-brand hover:underline"
+                >
+                  Usar {fmtHours(suggested)}
+                </button>
+              )}
+            </>
+          }
+        >
+          <input
+            type="number"
+            min="0"
+            step="0.5"
+            value={form.requiredHours || ""}
+            onChange={(e) =>
+              setForm((f) => ({
+                ...f,
+                requiredHours: Math.max(0, parseFloat(e.target.value) || 0),
+              }))
+            }
+            placeholder="Ej. 88"
+            className={`${inputNumClass} max-w-40`}
+          />
+        </Field>
+      )}
+    </div>
   )
 }
 
@@ -776,7 +864,11 @@ function DatosTab({
         ) : form.paymentType === "fixed" ? (
           <Field
             label="Salario quincenal fijo (USD)"
-            hint="Se paga completo cada quincena, sin importar los días u horas registrados. Solo una ausencia lo recorta."
+            hint={
+              form.category === "empleado"
+                ? "Se paga completo cada quincena; los descuentos de ley salen de este monto. Solo una ausencia lo recorta."
+                : "Se paga completo cada quincena, sin importar los días u horas registrados. Solo una ausencia lo recorta."
+            }
           >
             <input
               type="number"
@@ -812,6 +904,10 @@ function DatosTab({
           </Field>
         )}
       </div>
+
+      {form.paymentType === "fixed" && (
+        <FixedHoursControl form={form} setForm={setForm} />
+      )}
 
       {hasHistory ? null : form.category === "empleado" ? (
         <div className="bg-amber-soft border border-line rounded-2xl p-4 space-y-3">

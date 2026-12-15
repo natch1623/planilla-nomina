@@ -173,6 +173,9 @@ function normalizeEmployee(raw: any): Employee | null {
     // Anterior a la v9: los datos existentes no traían este campo y quedan en 0,
     // que es inofensivo porque solo se usa cuando paymentType es "fixed".
     fixedSalary: Math.max(0, num(raw.fixedSalary, 0)),
+    // Opcionales: quien no los trae sigue como antes, sin control de horas.
+    trackHours: bool(raw.trackHours, false),
+    requiredHours: Math.max(0, num(raw.requiredHours, 0)),
     // Los datos anteriores a la v3 no traían horario: se les asigna el estándar.
     schedule: normalizeSchedule(raw.schedule),
     socialSecurityRate: Math.max(

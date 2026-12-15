@@ -188,6 +188,45 @@ export function fixedDayRate(employee: Employee): number {
   return employee.fixedSalary / FIXED_SALARY_PERIOD_DAYS
 }
 
+/**
+ * ¿En el registro se anotan entrada y salida? Quien cobra por hora, siempre;
+ * salario fijo, solo si se pidió controlar sus horas; por día, nunca.
+ */
+export function recordsHours(employee: Employee): boolean {
+  if (employee.paymentType === "hourly") return true
+  return employee.paymentType === "fixed" && !!employee.trackHours
+}
+
+/** Salario fijo con control de horas: cuánto debe cumplir en la quincena (0 = sin meta). */
+export function requiredHoursFor(employee: Employee): number {
+  return employee.paymentType === "fixed" && employee.trackHours
+    ? Math.max(0, employee.requiredHours ?? 0)
+    : 0
+}
+
+/**
+ * Horas que da su horario semanal en una quincena de 15 días: lo que se
+ * sugiere como meta al activar el control de horas.
+ */
+export function scheduleHoursPerPeriod(employee: Employee): number {
+  const weekly = employee.schedule.reduce(
+    (sum, d) =>
+      d.works
+        ? sum + spanHours(d.entryTime, d.exitTime, d.lunchBreak ? d.lunchDuration : 0).total
+        : sum,
+    0,
+  )
+  return Math.round(((weekly * FIXED_SALARY_PERIOD_DAYS) / 7) * 2) / 2
+}
+
+/**
+ * Horas que cuentan para la meta de un salario fijo: las trabajadas más las
+ * de vacaciones, feriado e incapacidad, que el salario ya cubre.
+ */
+export function hoursTowardGoal(summary: Pick<EmployeeSummary, "regularHours" | "overtimeHours" | "leaveHours">): number {
+  return summary.regularHours + summary.overtimeHours + summary.leaveHours
+}
+
 function emptyDayCounts(): DayCounts {
   return { trabajo: 0, feriado: 0, vacaciones: 0, incapacidad: 0, ausencia: 0, descanso: 0 }
 }

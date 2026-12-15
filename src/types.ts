@@ -38,6 +38,13 @@ export interface Employee {
   hourlyRate: number // usado cuando paymentType es "hourly"
   dailyRate: number // usado cuando paymentType es "daily"
   fixedSalary: number // usado cuando paymentType es "fixed": monto por quincena completa
+  /**
+   * Solo salario fijo: se anotan entrada y salida como a quien cobra por hora,
+   * para controlar que cumpla su jornada. No cambia el pago de la quincena.
+   */
+  trackHours?: boolean
+  /** Horas que debe cumplir por quincena cuando `trackHours`; 0 = sin meta. */
+  requiredHours?: number
   schedule: WeeklySchedule // horario habitual, usado para prellenar el registro
   // Deductions (only for empleados, but customizable)
   socialSecurityRate: number // default 9.75 for empleados, 0 for profesionales
