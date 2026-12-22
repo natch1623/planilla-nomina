@@ -20,6 +20,7 @@ import type { SupplierInfo } from "../../utils/variableExpenses"
 import { AttachmentList, AttachmentPicker } from "../Adjuntos"
 import Icon from "../Icon"
 import {
+  NumberInput,
   Button,
   Card,
   ConfirmDialog,
@@ -304,7 +305,7 @@ export default function PagosEmpresas({ data, readOnly = false, onChange, onNoti
                             .join(" · ") || PAYMENT_METHOD_LABEL[x.paymentMethod]}
                         </p>
                         {x.taxId && (
-                          <p className="text-[11px] text-muted">RUC {rucText(x.taxId, x.dv)}</p>
+                          <p className="text-[0.6875rem] text-muted">RUC {rucText(x.taxId, x.dv)}</p>
                         )}
                       </div>
                       {x.attachments.length > 0 && (
@@ -313,7 +314,7 @@ export default function PagosEmpresas({ data, readOnly = false, onChange, onNoti
                       <span className="text-right shrink-0">
                         <span className="block num font-bold text-fg">{money(x.amount)}</span>
                         {x.itbms > 0 && (
-                          <span className="block text-[11px] text-muted">
+                          <span className="block text-[0.6875rem] text-muted">
                             ITBMS <span className="num">{money(x.itbms)}</span>
                           </span>
                         )}
@@ -531,13 +532,9 @@ function SupplierFields({
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
           <Field label="Total pagado (USD)" hint="Con ITBMS incluido, como dice la factura">
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              value={draft.amount || ""}
-              onChange={(e) => onChange({ amount: Math.max(0, parseFloat(e.target.value) || 0) })}
+            <NumberInput
+              value={draft.amount}
+              onChange={(v) => onChange({ amount: v })}
               placeholder="0.00"
               aria-invalid={missingAmount || undefined}
               className={`${inputNumClass} placeholder:font-sans placeholder:italic ${missingAmount ? "border-danger" : ""}`}
@@ -551,13 +548,9 @@ function SupplierFields({
         </div>
         <div>
           <Field label="ITBMS (USD)" hint="Opcional; el impuesto que trae la factura">
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              value={draft.itbms || ""}
-              onChange={(e) => onChange({ itbms: Math.max(0, parseFloat(e.target.value) || 0) })}
+            <NumberInput
+              value={draft.itbms}
+              onChange={(v) => onChange({ itbms: v })}
               placeholder="0.00"
               aria-invalid={itbmsTooHigh || undefined}
               className={`${inputNumClass} placeholder:font-sans placeholder:italic ${itbmsTooHigh ? "border-danger" : ""}`}
@@ -632,7 +625,7 @@ function SupplierFields({
       </div>
 
       {willRecord && (
-        <p className="text-[11px] text-muted flex items-start gap-1">
+        <p className="text-[0.6875rem] text-muted flex items-start gap-1">
           <Icon name="receipt" className="w-3.5 h-3.5 shrink-0 mt-px" />
           {draft.transactionId
             ? "Su gasto en Contabilidad se actualiza al guardar."

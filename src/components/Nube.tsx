@@ -99,7 +99,7 @@ export function CloudButton({
             className="absolute right-0 top-full mt-2 z-50 bg-surface border border-line rounded-2xl shadow-modal w-72 overflow-hidden animate-in"
           >
             <div className="px-4 py-3 border-b border-line">
-              <div className="text-[11px] text-subtle">Sesión iniciada como</div>
+              <div className="text-[0.6875rem] text-subtle">Sesión iniciada como</div>
               <div className="text-sm font-semibold text-fg truncate">{displayUser(cloud.email)}</div>
               <div className="mt-2 flex items-start gap-2 text-xs text-muted">
                 <span className={`mt-1 w-2 h-2 rounded-full shrink-0 ${info.dot}`} />
@@ -118,7 +118,7 @@ export function CloudButton({
             {cloud.remoteOnly.length > 0 && (
               <>
                 <div className="px-4 py-1.5 bg-raised">
-                  <span className="text-[10px] font-bold text-subtle uppercase tracking-widest">
+                  <span className="text-[0.625rem] font-bold text-subtle uppercase tracking-widest">
                     En la nube, no en este equipo
                   </span>
                 </div>
@@ -134,7 +134,7 @@ export function CloudButton({
                     <span className="text-sm font-semibold text-fg truncate flex-1">
                       {c.name || "Sin nombre"}
                     </span>
-                    <span className="text-[11px] text-subtle">
+                    <span className="text-[0.6875rem] text-subtle">
                       {busy === c.id ? "Abriendo…" : "Abrir"}
                     </span>
                   </button>
@@ -275,7 +275,7 @@ function LoginModal({
             {error}
           </p>
         )}
-        <p className="text-[11px] text-subtle">
+        <p className="text-[0.6875rem] text-subtle">
           Las cuentas las crea quien administra la nube. Si no tienes una, pídesela.
         </p>
       </div>

@@ -47,6 +47,7 @@ import { removeAttachment } from "../cloud/attachments"
 import LlenadoRapido, { applyFill, resolveFillTargets } from "./LlenadoRapido"
 import type { FillOptions } from "./LlenadoRapido"
 import {
+  NumberInput,
   Button,
   Card,
   EmptyState,
@@ -177,7 +178,7 @@ const SELECT_MARK: Record<DayType, string> = {
 function DayTag({ type, short = false }: { type: DayType; short?: boolean }) {
   return (
     <span
-      className={`inline-block px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none ${CELL_BG[type]} ${CELL_FG[type]} ${CELL_BORDER[type]}`}
+      className={`inline-block px-1.5 py-0.5 rounded-md border text-[0.625rem] font-bold leading-none ${CELL_BG[type]} ${CELL_FG[type]} ${CELL_BORDER[type]}`}
     >
       {short ? DAY_TYPE_META[type].short : DAY_TYPE_META[type].label}
     </span>
@@ -212,6 +213,9 @@ function TimeInput({
   // 12 h con su marca AM/PM, que al tocarla pasa a la otra mitad del día.
   const [draft, setDraft] = useState<string | null>(null)
   const [keep, setKeep] = useState<Meridiem | "">("")
+  // Lo que había al empezar a escribir: "25" pasa primero por "2", y sin esto
+  // quedaba guardado 02:00 aunque la hora escrita no exista.
+  const before = useRef(value)
   const meridiem = meridiemOf(value)
   const invalid = draft !== null && parseTimeText(draft, keep) === null
   return (
@@ -225,6 +229,7 @@ function TimeInput({
           value={draft ?? format12h(value)}
           disabled={disabled}
           onFocus={(e) => {
+            before.current = value
             setKeep(meridiem)
             setDraft(format12h(value))
             e.currentTarget.select()
@@ -234,7 +239,10 @@ function TimeInput({
             const parsed = parseTimeText(e.target.value, keep)
             if (parsed !== null && parsed !== value) onChange(parsed)
           }}
-          onBlur={() => setDraft(null)}
+          onBlur={() => {
+            if (invalid) onChange(before.current)
+            setDraft(null)
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape" && draft !== null) {
               // El primer Escape suelta lo escrito; el siguiente cierra el editor.
@@ -282,8 +290,8 @@ function TimeInput({
             }`}
             className={`absolute top-1/2 -translate-y-1/2 rounded-md font-bold tracking-wide disabled:cursor-default ${
               compact
-                ? "right-1.5 px-1 py-px text-[9px]"
-                : "right-2 px-1.5 py-0.5 text-[11px]"
+                ? "right-1.5 px-1 py-px text-[0.5625rem]"
+                : "right-2 px-1.5 py-0.5 text-[0.6875rem]"
             } ${
               meridiem === "AM"
                 ? "bg-amber-soft text-amber enabled:hover:ring-1 enabled:hover:ring-amber"
@@ -349,7 +357,7 @@ function NoteIcon({ note }: { note: string }) {
 /** Hueco de la hora que falta en la celda de la cuadrícula. */
 function MissingSlot() {
   return (
-    <span className="inline-grid place-items-center w-4 h-4 rounded-full bg-danger text-white font-sans font-black text-[10px] leading-none align-middle">
+    <span className="inline-grid place-items-center w-4 h-4 rounded-full bg-danger text-white font-sans font-black text-[0.625rem] leading-none align-middle">
       !
     </span>
   )
@@ -359,7 +367,7 @@ function MissingBadge({ missing }: { missing: MissingTime }) {
   return (
     <span
       title={MISSING_TIME_LABEL[missing]}
-      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-danger text-white text-[10px] font-extrabold uppercase leading-none whitespace-nowrap"
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-danger text-white text-[0.625rem] font-extrabold uppercase leading-none whitespace-nowrap"
     >
       <Icon name="alert" className="w-3 h-3" strokeWidth={2.5} />
       {MISSING_SHORT[missing]}
@@ -606,7 +614,7 @@ export default function RegistroDiario({
               : "Clic en cualquier celda, o flechas y Enter con el teclado"}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {onReorder && fillableEmployees.length > 1 && (
             <Button icon="sort" onClick={() => setOrdering(true)}>
               Ordenar
@@ -675,7 +683,7 @@ export default function RegistroDiario({
                   })
                 }
                 title={MISSING_TIME_LABEL[p.missing]}
-                className="px-2 py-1 rounded-lg bg-surface border border-danger text-[11px] font-semibold text-fg hover:bg-danger hover:text-white disabled:hover:bg-surface disabled:hover:text-fg"
+                className="px-2 py-1 rounded-lg bg-surface border border-danger text-[0.6875rem] font-semibold text-fg hover:bg-danger hover:text-white disabled:hover:bg-surface disabled:hover:text-fg"
               >
                 {p.employee.name.split(" ")[0]} · {dayName(p.date)}{" "}
                 {dayNum(p.date)} ·{" "}
@@ -685,7 +693,7 @@ export default function RegistroDiario({
               </button>
             ))}
             {pending.length > 8 && (
-              <span className="px-2 py-1 text-[11px] font-semibold text-danger">
+              <span className="px-2 py-1 text-[0.6875rem] font-semibold text-danger">
                 y {pending.length - 8} más
               </span>
             )}
@@ -788,7 +796,7 @@ export default function RegistroDiario({
 
 function Legend() {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[0.6875rem] text-muted">
       {DAY_TYPES.map((t) => (
         <span key={t} className="flex items-center gap-1.5">
           <span
@@ -920,7 +928,7 @@ function GridView({
                 scope="col"
                 className="sticky left-0 z-20 bg-nav px-3 py-2 text-left border-r border-nav-line"
               >
-                <span className="text-[10px] font-bold text-nav-muted uppercase tracking-widest">
+                <span className="text-[0.625rem] font-bold text-nav-muted uppercase tracking-widest">
                   Colaborador
                 </span>
               </th>
@@ -939,7 +947,7 @@ function GridView({
                   >
                     {dayNum(d)}
                   </div>
-                  <div className="text-[10px] font-medium text-nav-muted">
+                  <div className="text-[0.625rem] font-medium text-nav-muted">
                     {dayName(d)}
                   </div>
                 </th>
@@ -948,7 +956,7 @@ function GridView({
                 scope="col"
                 className="sticky right-0 z-20 bg-nav-raised px-2 py-2 text-center border-l border-nav-line"
               >
-                <span className="text-[10px] font-bold text-nav-muted uppercase tracking-widest">
+                <span className="text-[0.625rem] font-bold text-nav-muted uppercase tracking-widest">
                   Total
                 </span>
               </th>
@@ -962,7 +970,7 @@ function GridView({
                     isWeekend(d) ? "bg-weekend" : ""
                   }`}
                 >
-                  <div className="grid grid-cols-2 text-[9px] font-bold uppercase">
+                  <div className="grid grid-cols-2 text-[0.5625rem] font-bold uppercase">
                     <span className="text-center border-r border-line text-ok">
                       Entr.
                     </span>
@@ -1005,19 +1013,19 @@ function GridView({
                   >
                     <div className="flex items-center gap-2 relative">
                       <span
-                        className={`w-6 h-6 rounded-full shrink-0 grid place-items-center text-white text-[9px] font-bold ${
+                        className={`w-6 h-6 rounded-full shrink-0 grid place-items-center text-white text-[0.5625rem] font-bold ${
                           emp.category === "profesional" ? "bg-violet" : "bg-ok"
                         }`}
                       >
                         {initials(emp.name)}
                       </span>
                       <span
-                        className="text-[13px] font-semibold text-fg leading-tight line-clamp-2 break-words min-w-0"
+                        className="text-[0.8125rem] font-semibold text-fg leading-tight line-clamp-2 break-words min-w-0"
                         title={emp.name}
                       >
                         {emp.name}
                         {!emp.active && (
-                          <span className="block text-[10px] font-medium text-subtle">
+                          <span className="block text-[0.625rem] font-medium text-subtle">
                             Inactivo
                           </span>
                         )}
@@ -1115,10 +1123,10 @@ function GridView({
                           {note && <NoteCorner note={note} />}
                           {entry && usesSchedule(entry.dayType) && !hidesHours ? (
                             <span className="grid grid-cols-2">
-                              <span className="text-center text-[10px] font-mono font-semibold tracking-tighter text-ok border-r border-line">
+                              <span className="text-center text-[0.625rem] font-mono font-semibold tracking-tighter text-ok border-r border-line">
                                 {entry.entryTime || <MissingSlot />}
                               </span>
-                              <span className="text-center text-[10px] font-mono font-semibold tracking-tighter text-danger">
+                              <span className="text-center text-[0.625rem] font-mono font-semibold tracking-tighter text-danger">
                                 {entry.exitTime || <MissingSlot />}
                               </span>
                             </span>
@@ -1132,12 +1140,12 @@ function GridView({
                             // el resto.
                             <span
                               title={DAY_TYPE_META[entry.dayType].label}
-                              className={`block text-[10px] font-extrabold uppercase ${CELL_FG[entry.dayType]}`}
+                              className={`block text-[0.625rem] font-extrabold uppercase ${CELL_FG[entry.dayType]}`}
                             >
                               {DAY_TYPE_META[entry.dayType].short}
                             </span>
                           ) : (
-                            <span className="grid grid-cols-2 text-[11px] text-subtle">
+                            <span className="grid grid-cols-2 text-[0.6875rem] text-subtle">
                               <span className="text-center border-r border-line">
                                 —
                               </span>
@@ -1145,7 +1153,7 @@ function GridView({
                             </span>
                           )}
                           {!hidesHours && (
-                            <span className="block text-[9px] font-bold h-3 leading-3 mt-0.5">
+                            <span className="block text-[0.5625rem] font-bold h-3 leading-3 mt-0.5">
                               {missing && (
                                 <span className="uppercase text-danger">
                                   {missing === "ambas"
@@ -1184,7 +1192,7 @@ function GridView({
                           )}
                         </div>
                         {!hidePay && (
-                          <div className="text-[10px] font-mono font-bold text-ok">
+                          <div className="text-[0.625rem] font-mono font-bold text-ok">
                             {totals.pay > 0 ? `$${fmt(totals.pay)}` : "—"}
                           </div>
                         )}
@@ -1198,14 +1206,14 @@ function GridView({
                             <span className="text-subtle">—</span>
                           )}
                           {totals.goal > 0 && (
-                            <span className="text-[10px] font-semibold text-muted">
+                            <span className="text-[0.625rem] font-semibold text-muted">
                               {" "}/ {fmtHours(totals.goal)}
                             </span>
                           )}
                         </div>
                         {totals.goal > 0 && (
                           <div
-                            className={`text-[10px] font-bold ${
+                            className={`text-[0.625rem] font-bold ${
                               missingHours > 0 ? "text-amber" : "text-ok"
                             }`}
                             title={
@@ -1219,7 +1227,7 @@ function GridView({
                               : "✓ cumplidas"}
                           </div>
                         )}
-                        <div className="text-[10px] text-muted">
+                        <div className="text-[0.625rem] text-muted">
                           {totals.days > 0 ? `${totals.days} d` : "—"}
                           {totals.overtime > 0 && (
                             <span className="text-amber font-bold">
@@ -1229,13 +1237,13 @@ function GridView({
                           )}
                         </div>
                         {!hidePay && (
-                          <div className="text-[10px] font-mono font-bold text-ok">
+                          <div className="text-[0.625rem] font-mono font-bold text-ok">
                             {totals.pay > 0 ? `$${fmt(totals.pay)}` : "—"}
                           </div>
                         )}
                         {pendingCount > 0 && (
                           <div
-                            className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-danger text-white text-[9px] font-extrabold uppercase leading-none"
+                            className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-danger text-white text-[0.5625rem] font-extrabold uppercase leading-none"
                             title={`${pendingCount} ${pendingCount === 1 ? "día" : "días"} sin hora de entrada o salida`}
                           >
                             <Icon name="alert" className="w-2.5 h-2.5" strokeWidth={3} />
@@ -1308,7 +1316,7 @@ function DayView({
               >
                 {dayNum(d)}
               </div>
-              <div className="text-[10px]">{dayName(d)}</div>
+              <div className="text-[0.625rem]">{dayName(d)}</div>
             </button>
           )
         })}
@@ -1391,7 +1399,7 @@ function DayView({
                           {fmtHours(worked.total)}
                         </span>
                         {isOver && (
-                          <span className="block text-[10px] font-bold text-amber">
+                          <span className="block text-[0.625rem] font-bold text-amber">
                             +extra
                           </span>
                         )}
@@ -1551,7 +1559,7 @@ function EmployeeView({
             .filter((t) => !hidePay || t.label !== "Neto")
             .map((t) => (
             <div key={t.label} className="rounded-xl bg-raised px-3 py-2">
-              <div className="text-[10px] font-bold text-muted uppercase tracking-wide">
+              <div className="text-[0.625rem] font-bold text-muted uppercase tracking-wide">
                 {t.label}
               </div>
               <div className="text-sm font-bold text-fg font-mono tabular-nums">
@@ -1610,7 +1618,7 @@ function EmployeeView({
                   >
                     {dayNum(date)}
                   </div>
-                  <div className="text-[10px] text-muted">{dayName(date)}</div>
+                  <div className="text-[0.625rem] text-muted">{dayName(date)}</div>
                 </div>
 
                 {/* Registro */}
@@ -1675,7 +1683,7 @@ function EmployeeView({
                           ariaLabel={`Salida ${dayNum(date)}`}
                         />
                         {entry.lunchBreak && entry.lunchDuration > 0 && (
-                          <span className="text-[10px] text-muted">
+                          <span className="text-[0.625rem] text-muted">
                             −{entry.lunchDuration}m
                           </span>
                         )}
@@ -1698,7 +1706,7 @@ function EmployeeView({
                   {missing ? (
                     <MissingBadge missing={missing} />
                   ) : worked?.invalid ? (
-                    <span className="text-[10px] font-bold text-danger">
+                    <span className="text-[0.625rem] font-bold text-danger">
                       Revisa la hora
                     </span>
                   ) : worked && worked.total > 0 && !hidesHours ? (
@@ -1707,7 +1715,7 @@ function EmployeeView({
                         {fmtHours(worked.total)}
                       </span>
                       {isOver && (
-                        <span className="block text-[10px] font-bold text-amber">
+                        <span className="block text-[0.625rem] font-bold text-amber">
                           +extra
                         </span>
                       )}
@@ -1782,7 +1790,7 @@ function GoalBar({
           style={{ width: `${pctDone}%` }}
         />
       </div>
-      <p className="text-[11px] text-muted mt-1">
+      <p className="text-[0.6875rem] text-muted mt-1">
         Cobra su salario fijo igual; las horas son para controlar que cumpla.
         {leave > 0.001 &&
           ` Incluye ${fmtHours(leave)} de vacaciones, feriado o incapacidad.`}
@@ -1906,7 +1914,7 @@ function EntryEditor({
             <div className="text-sm font-bold text-fg truncate">
               {employee.name}
             </div>
-            <div className="text-[11px] text-muted">
+            <div className="text-[0.6875rem] text-muted">
               {dayNameLong(date)} {dayNum(date)}
             </div>
           </div>
@@ -1926,7 +1934,7 @@ function EntryEditor({
               key={t}
               onClick={() => set("dayType", t)}
               aria-pressed={form.dayType === t}
-              className={`px-2 py-1 rounded-lg text-[11px] font-bold border ${
+              className={`px-2 py-1 rounded-lg text-[0.6875rem] font-bold border ${
                 form.dayType === t
                   ? "bg-fg text-app border-fg"
                   : "bg-surface text-muted border-line hover:border-line-strong"
@@ -1942,7 +1950,7 @@ function EntryEditor({
           // que ni se piden ni se muestran — solo se confirma el tipo de día.
           // entryTime/exitTime quedan con el valor por defecto de blankEntry
           // para que el registro siga siendo válido al guardar.
-          <p className="rounded-xl p-2.5 mb-3 text-[11px] bg-ok-soft text-ok font-semibold">
+          <p className="rounded-xl p-2.5 mb-3 text-[0.6875rem] bg-ok-soft text-ok font-semibold">
             {isDaily ? (
               <>
                 {DAY_TYPE_META[form.dayType].label} — se paga $
@@ -1964,7 +1972,7 @@ function EntryEditor({
         ) : schedule ? (
           <>
             {/* Horario habitual: referencia visible y atajo para volver a él. */}
-            <div className="flex items-center gap-2 mb-3 text-[11px]">
+            <div className="flex items-center gap-2 mb-3 text-[0.6875rem]">
               <Icon name="clock" className="w-3.5 h-3.5 shrink-0 text-subtle" />
               {planned ? (
                 <>
@@ -2020,18 +2028,19 @@ function EntryEditor({
                 <div className="flex items-center gap-2">
                   {form.lunchBreak && (
                     <>
-                      <input
-                        type="number"
-                        min={0}
+                      <NumberInput
+                        compact
+                        showZero
+                        integer
                         max={180}
                         value={form.lunchDuration}
-                        onChange={(e) =>
-                          set("lunchDuration", parseInt(e.target.value) || 0)
+                        onChange={(v) =>
+                          set("lunchDuration", v)
                         }
                         className={`${inputClass} w-16 py-1 font-mono`}
                         aria-label="Minutos de almuerzo"
                       />
-                      <span className="text-[11px] text-muted">min</span>
+                      <span className="text-[0.6875rem] text-muted">min</span>
                     </>
                   )}
                   <Toggle
@@ -2051,7 +2060,7 @@ function EntryEditor({
                     key={r}
                     onClick={() => set("overtimeRate", r)}
                     aria-pressed={form.overtimeRate === r}
-                    className={`flex-1 py-1.5 rounded-lg text-[11px] font-mono font-bold border ${
+                    className={`flex-1 py-1.5 rounded-lg text-[0.6875rem] font-mono font-bold border ${
                       form.overtimeRate === r
                         ? "bg-fg text-app border-fg"
                         : "bg-surface text-muted border-line hover:border-line-strong"
@@ -2066,7 +2075,7 @@ function EntryEditor({
 
             {/* Resultado y avisos */}
             {missing ? (
-              <p className="flex gap-2 rounded-xl p-2.5 mb-3 text-[11px] font-semibold bg-danger-soft text-danger border border-danger">
+              <p className="flex gap-2 rounded-xl p-2.5 mb-3 text-[0.6875rem] font-semibold bg-danger-soft text-danger border border-danger">
                 <Icon name="alert" className="w-4 h-4 shrink-0" />
                 <span>
                   {MISSING_TIME_LABEL[missing]}.
@@ -2077,12 +2086,12 @@ function EntryEditor({
                 </span>
               </p>
             ) : worked.invalid ? (
-              <p className="rounded-xl p-2.5 mb-3 text-[11px] font-semibold bg-danger-soft text-danger">
+              <p className="rounded-xl p-2.5 mb-3 text-[0.6875rem] font-semibold bg-danger-soft text-danger">
                 El almuerzo consume el turno completo: no quedan horas que
                 pagar.
               </p>
             ) : worked.total > 0 && tracksFixed ? (
-              <div className="rounded-xl p-2.5 mb-3 text-[11px] font-semibold bg-ok-soft text-ok">
+              <div className="rounded-xl p-2.5 mb-3 text-[0.6875rem] font-semibold bg-ok-soft text-ok">
                 {fmtHours(worked.total)} trabajadas
                 <span className="block font-normal mt-0.5">
                   Suman a su jornada de la quincena; el pago es el salario fijo.
@@ -2101,7 +2110,7 @@ function EntryEditor({
               </div>
             ) : worked.total > 0 ? (
               <div
-                className={`rounded-xl p-2.5 mb-3 text-[11px] font-semibold ${
+                className={`rounded-xl p-2.5 mb-3 text-[0.6875rem] font-semibold ${
                   split.overtime > 0
                     ? "bg-amber-soft text-amber"
                     : "bg-ok-soft text-ok"
@@ -2124,7 +2133,7 @@ function EntryEditor({
             ) : null}
           </>
         ) : (
-          <p className="rounded-xl p-2.5 mb-3 text-[11px] bg-raised text-muted">
+          <p className="rounded-xl p-2.5 mb-3 text-[0.6875rem] bg-raised text-muted">
             {form.dayType === "descanso" &&
               (hidePay
                 ? "Día libre del trabajador. No se registran horas ni cuenta como ausencia."

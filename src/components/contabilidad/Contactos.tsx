@@ -268,7 +268,7 @@ export default function Contactos({ data, onChange, onNotify }: ViewProps) {
                               max={groupTotal || 1}
                               tone={g.tone}
                             />
-                            <div className="flex items-center justify-between text-[11px] mt-1.5">
+                            <div className="flex items-center justify-between text-[0.6875rem] mt-1.5">
                               <span className="text-subtle">
                                 {share.toFixed(1)}% del total
                               </span>

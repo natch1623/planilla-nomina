@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react"
+import type { SetStateAction } from "react"
 import type { AppData, EmployeeSummary, PayPeriod } from "./types"
 import type { ProfileIndex } from "./store"
 import {
@@ -18,6 +19,7 @@ import {
   loadIndex,
   loadProfileData,
   MONTHS_ES,
+  periodForDate,
   periodKey,
   profileLabel,
   saveIndex,
@@ -28,6 +30,13 @@ import {
 } from "./store"
 import { StorageFailure } from "./persistence"
 import StorageRecovery from "./components/StorageRecovery"
+import EstadoQuincena from "./components/EstadoQuincena"
+import PrimerosPasos, { firstSteps } from "./components/PrimerosPasos"
+import { useUndo } from "./useUndo"
+import { loadPrefs, savePrefs, ACCENTS } from "./prefs"
+import type { Prefs } from "./prefs"
+import { canWrite } from "./cloud/client"
+import type { ToastAction, Tone } from "./components/ui"
 import { calcPeriodSummaries, rulesFrom } from "./utils/calculations"
 import { payrollReportData, recalculateClosedPeriod } from "./utils/payrollClosure"
 import { periodLabel } from "./store"
@@ -38,6 +47,7 @@ import { SECTIONS } from "./cloud/sections"
 import type { Section } from "./cloud/sections"
 import { CloudBanner, CloudButton, ConflictDialog, MergePrompt } from "./components/Nube"
 import NubePanel from "./components/NubePanel"
+import Apariencia from "./components/Apariencia"
 import Dashboard from "./components/Dashboard"
 import Icon from "./components/Icon"
 import type { IconName } from "./components/Icon"
@@ -83,7 +93,7 @@ interface TabDef {
 }
 
 const TABS: TabDef[] = [
-  { id: "dashboard", label: "Dashboard", short: "Inicio", icon: "dashboard" },
+  { id: "dashboard", label: "Inicio", short: "Inicio", icon: "dashboard" },
   { id: "empleados", label: "Colaboradores", short: "Equipo", icon: "users" },
   {
     id: "registro",
@@ -121,7 +131,14 @@ export default function App() {
   const [data, setData] = useState<AppData>(boot.data)
   const [localSaved, setLocalSaved] = useState<AppData>(boot.data)
   const [localError, setLocalError] = useState<StorageFailure | null>(null)
-  const [tab, setTab] = useState<Tab>("dashboard")
+  const [prefs, setPrefsState] = useState<Prefs>(loadPrefs)
+  const setPrefs = useCallback((next: Prefs) => {
+    setPrefsState(next)
+    savePrefs(next)
+  }, [])
+  const [tab, setTab] = useState<Tab>(
+    () => TABS.find((t) => t.id === prefs.startTab)?.id ?? "dashboard",
+  )
   const accounting = data.accountingEnabled
   const tabs = useMemo(
     () => (accounting ? TABS : TABS.filter((t) => t.id !== "contabilidad")),
@@ -147,7 +164,7 @@ export default function App() {
   const [creatingProfile, setCreatingProfile] = useState(false)
   const [newProfile, setNewProfile] = useState("")
   const [savedFlash, setSavedFlash] = useState(false)
-  const { toasts, push } = useToasts()
+  const { toasts, push, dismiss } = useToasts()
   const hideFlash = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   // Sin esto el indicador "Guardado" parpadea al abrir la aplicación,
@@ -160,9 +177,22 @@ export default function App() {
     setLocalError(err instanceof StorageFailure ? err : new StorageFailure("unavailable", err instanceof Error ? err.message : "No se pudo guardar en este equipo."))
   }, [])
   const persist = useCallback((id: string, value: AppData) => {
-    if (!saveProfileData(id, value)) { failLocal(storageFailure()); return false }
+    if (!saveProfileData(id, value)) {
+      const failure = storageFailure()
+      // Lo guardado sigue sano: se descarta solo el cambio que no se podía
+      // hacer y se explica, en vez de detener toda la aplicación.
+      if (failure?.kind === "rejected" && lastSaved.current.id === id) {
+        setData(lastSaved.current.data)
+        push(`Ese cambio no se guardó. ${failure.message}`, "danger")
+        return false
+      }
+      failLocal(failure)
+      return false
+    }
     return true
-  }, [failLocal])
+  }, [failLocal, push])
+
+  const { edit: applyEdit, undo, clear: clearUndo, canUndo, version, editedAt } = useUndo(data, setData, activeId)
 
   useEffect(() => {
     const changed = (event: StorageEvent) => {
@@ -239,6 +269,25 @@ export default function App() {
     mq.addEventListener("change", apply)
     return () => mq.removeEventListener("change", apply)
   }, [data.theme])
+
+  const accent = prefs.accents[activeId] ?? "azul"
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.accent = accent
+    root.dataset.text = prefs.textSize
+  }, [accent, prefs.textSize])
+
+  // Escape cierra cualquier menú abierto, igual que las ventanas.
+  useEffect(() => {
+    if (!exportMenu && !profileMenu) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      setExportMenu(false)
+      setProfileMenu(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [exportMenu, profileMenu])
 
   // Depende de los seis parámetros de cálculo, no de `data` entero: antes
   // cualquier cambio —un movimiento contable, el tema— devolvía un objeto nuevo
@@ -444,6 +493,96 @@ export default function App() {
   const isAdmin = !cloud.access || cloud.access.managesMembers
   // Solo lectura ve la empresa completa pero no la modifica.
   const readOnlyAll = cloud.access !== null && !cloud.access.writesAll
+  // Quien solo mira podía escribir aquí y creer que había guardado: esos
+  // cambios nunca llegaban a la nube.
+  const viewOnly = cloud.access !== null && !canWrite(cloud.access)
+  const blockedAt = useRef(0)
+
+  /** Todo cambio hecho por la persona pasa por aquí: permiso y deshacer. */
+  const edit = useCallback(
+    (update: SetStateAction<AppData>) => {
+      if (viewOnly) {
+        blockedAt.current = Date.now()
+        push("Tu cuenta es de solo lectura: este cambio no se guarda", "amber")
+        return
+      }
+      applyEdit(update)
+    },
+    [viewOnly, applyEdit, push],
+  )
+
+  const undoLast = useCallback(() => {
+    if (undo()) push("Cambio deshecho", "muted")
+  }, [undo, push])
+
+  /** Avisos de las pantallas; los de borrar traen su botón de Deshacer. */
+  const notify = useCallback(
+    (text: string, tone?: Tone) => {
+      const now = Date.now()
+      if (now - blockedAt.current < 500) return
+      let action: ToastAction | undefined
+      if (tone === "danger" && now - editedAt.current < 500) {
+        const at = version.current
+        action = {
+          label: "Deshacer",
+          run: () => {
+            if (version.current === at) undoLast()
+            else push("Ya hiciste otros cambios: usa el botón Deshacer de arriba", "amber")
+          },
+        }
+      }
+      push(text, tone, action)
+    },
+    [push, undoLast, version, editedAt],
+  )
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return
+      // Dentro de un campo, Ctrl+Z es del campo; con una ventana abierta, de nadie.
+      const el = document.activeElement
+      if (el?.matches("input, textarea, select, [contenteditable]")) return
+      if (document.querySelector('[role="dialog"]')) return
+      e.preventDefault()
+      undoLast()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [undoLast])
+
+  /**
+   * Agrega lo de otra empresa de este equipo. Se guarda en el acto y solo
+   * después se borra el origen: si no cupiera, no se pierde ninguna de las dos.
+   */
+  const bringInto = useCallback(
+    (merged: AppData, removeId: string | null): boolean => {
+      if (viewOnly) {
+        push("Tu cuenta es de solo lectura", "amber")
+        return false
+      }
+      if (!removeId) {
+        applyEdit(merged)
+        return true
+      }
+      if (!persist(activeId, merged)) return false
+      try {
+        const next = deleteProfile(index, removeId)
+        lastSaved.current = { id: activeId, data: merged }
+        setData(merged)
+        clearUndo()
+        if (next) {
+          cloud.forgetLink(removeId)
+          setIndex(next)
+        }
+        return true
+      } catch (err) {
+        failLocal(err)
+        return false
+      }
+    },
+    [viewOnly, applyEdit, persist, activeId, index, clearUndo, cloud.forgetLink, failLocal, push],
+  )
+
   const shownTabs = useMemo(() => {
     if (!restricted || !cloud.access) return tabs
     const allowed = new Set<string>(cloud.access.sections.map((s) => SECTIONS[s].tab))
@@ -508,6 +647,11 @@ export default function App() {
   )
 
   const { start, end } = getPeriodDates(data.currentPeriod)
+  const showGuide =
+    !prefs.guideDone.includes(activeId) &&
+    data.closedPeriods.length === 0 &&
+    // El nombre es opcional: con equipo y horas ya no hace falta la guía.
+    firstSteps(data).slice(1).some((s) => !s.done)
 
   type ExportKind = "excel" | "pdf" | "payslips" | "finanzas-pdf" | "finanzas-excel"
 
@@ -564,9 +708,33 @@ export default function App() {
     }
   }
 
+  const appearance = (
+    <Apariencia
+      profileId={activeId}
+      theme={data.theme}
+      onTheme={(theme) => setData((d) => ({ ...d, theme }))}
+      prefs={prefs}
+      onPrefs={setPrefs}
+      tabs={shownTabs.map(({ id, label }) => ({ id, label }))}
+    />
+  )
+
   if (localError) return <>
     <div className="fixed top-0 inset-x-0 z-50 p-3 bg-surface border-b border-line text-center">
       <button className="px-4 py-3 bg-brand text-brand-fg rounded-xl font-bold" onClick={() => exportJSON(data)}>Descargar cambios en memoria</button>
+      {localError.kind === "unavailable" && lastSaved.current.id === activeId && (
+        <button
+          className="ml-2 px-4 py-3 border border-line rounded-xl font-bold text-fg"
+          onClick={() => {
+            // Lo último guardado sigue intacto: se suelta solo lo que no cupo.
+            setData(lastSaved.current.data)
+            clearUndo()
+            setLocalError(null)
+          }}
+        >
+          Descartar el último cambio y seguir
+        </button>
+      )}
     </div>
     <div className="pt-20"><StorageRecovery error={localError} /></div>
   </>
@@ -605,7 +773,7 @@ export default function App() {
                       index.profiles.find((p) => p.id === activeId),
                     )}
                   </span>
-                  <span className="block text-[10px] text-nav-muted">
+                  <span className="block text-[0.625rem] text-nav-muted">
                     {index.profiles.length > 1
                       ? `${index.profiles.length} empresas`
                       : "Planilla"}
@@ -613,7 +781,7 @@ export default function App() {
                 </span>
                 <Icon
                   name="chevronDown"
-                  className="w-3 h-3 text-nav-muted shrink-0"
+                  className="w-3 h-3 text-nav-muted shrink-0 max-sm:hidden"
                 />
               </button>
 
@@ -628,7 +796,7 @@ export default function App() {
                     className="absolute left-0 top-full mt-2 z-50 bg-surface border border-line rounded-2xl shadow-modal w-64 overflow-hidden animate-in"
                   >
                     <div className="px-4 py-1.5 bg-raised">
-                      <span className="text-[10px] font-bold text-subtle uppercase tracking-widest">
+                      <span className="text-[0.625rem] font-bold text-subtle uppercase tracking-widest">
                         Empresas
                       </span>
                     </div>
@@ -645,6 +813,13 @@ export default function App() {
                             p.id === activeId ? "" : "opacity-0"
                           }`}
                         />
+                        <span
+                          aria-hidden
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{
+                            background: ACCENTS.find((a) => a.id === (prefs.accents[p.id] ?? "azul"))?.swatch,
+                          }}
+                        />
                         <span className="text-sm font-semibold text-fg truncate flex-1">
                           {profileLabel(p)}
                         </span>
@@ -659,7 +834,7 @@ export default function App() {
                     {cloud.remoteOnly.length > 0 && (
                       <>
                         <div className="px-4 py-1.5 bg-raised">
-                          <span className="text-[10px] font-bold text-subtle uppercase tracking-widest">
+                          <span className="text-[0.625rem] font-bold text-subtle uppercase tracking-widest">
                             En la nube
                           </span>
                         </div>
@@ -731,12 +906,26 @@ export default function App() {
                 Guardado en este equipo
               </span>
 
+              <button
+                type="button"
+                onClick={undoLast}
+                disabled={!canUndo}
+                title="Deshacer el último cambio (Ctrl+Z)"
+                aria-label="Deshacer el último cambio"
+                className="p-2 rounded-xl text-nav-muted hover:text-nav-fg hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent max-sm:hidden"
+              >
+                <Icon name="undo" />
+              </button>
+
               {cloud.available && <CloudButton cloud={cloud} onNotify={push} />}
 
-              <ThemeToggle
-                value={data.theme}
-                onChange={(theme) => setData((d) => ({ ...d, theme }))}
-              />
+              {/* En el celular no cabe: está en Configuración → Apariencia. */}
+              <span className="hidden sm:block">
+                <ThemeToggle
+                  value={data.theme}
+                  onChange={(theme) => setData((d) => ({ ...d, theme }))}
+                />
+              </span>
 
               <div className={`relative ${restricted ? "hidden" : ""}`}>
                 <button
@@ -779,7 +968,7 @@ export default function App() {
                       {accounting && (
                         <>
                           <div className="px-4 py-1.5 bg-raised">
-                            <span className="text-[10px] font-bold text-subtle uppercase tracking-widest">
+                            <span className="text-[0.625rem] font-bold text-subtle uppercase tracking-widest">
                               Finanzas
                             </span>
                           </div>
@@ -807,7 +996,7 @@ export default function App() {
           {/* Fila 2: navegación principal */}
           <nav
             ref={navRef}
-            className="flex items-center gap-1 -mb-px overflow-x-auto"
+            className="flex items-center gap-1 -mb-px overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             aria-label="Secciones"
           >
             {shownTabs.map((t) => (
@@ -826,7 +1015,7 @@ export default function App() {
                 <span className="hidden sm:block">{t.label}</span>
                 {t.id === "gastos" && overdueServices > 0 && (
                   <span
-                    className="ml-0.5 px-1.5 rounded-full bg-danger text-white text-[10px]"
+                    className="ml-0.5 px-1.5 rounded-full bg-danger text-white text-[0.625rem]"
                     aria-label={`${overdueServices} ${overdueServices === 1 ? "pago vencido" : "pagos vencidos"}`}
                   >
                     {overdueServices}
@@ -839,6 +1028,15 @@ export default function App() {
       </header>
 
       <CloudBanner cloud={cloud} />
+
+      {viewOnly && (
+        <div className="bg-sunken border-b border-line">
+          <div className="max-w-7xl mx-auto px-4 py-2.5 flex items-center gap-2 text-xs font-semibold text-muted">
+            <Icon name="eye" className="w-4 h-4 shrink-0" />
+            Estás viendo esta empresa en modo de solo lectura.
+          </div>
+        </div>
+      )}
 
       {closed && usesPayPeriod && (
         <div className="bg-amber-soft border-b border-line">
@@ -879,8 +1077,28 @@ export default function App() {
             closed={!!closed}
             data={data}
             rules={rules}
-            onNotify={push}
-            onChange={setData}
+            onNotify={notify}
+            onChange={edit}
+            top={
+              closed || restricted ? null : showGuide ? (
+                <PrimerosPasos
+                  data={data}
+                  onGo={setTab}
+                  onDismiss={() =>
+                    setPrefs({ ...prefs, guideDone: [...prefs.guideDone, activeId] })
+                  }
+                />
+              ) : (
+                <EstadoQuincena
+                  data={data}
+                  liveSummaries={liveSummaries}
+                  canClose={!viewOnly && liveSummaries.length > 0}
+                  onGo={setTab}
+                  onChange={edit}
+                  onNotify={notify}
+                />
+              )
+            }
           />
         )}
         <Suspense fallback={<TabSkeleton />}>
@@ -896,14 +1114,14 @@ export default function App() {
               }}
               onRecalculate={(p) => {
                 try {
-                  setData(recalculateClosedPeriod(data, p))
+                  edit(recalculateClosedPeriod(data, p))
                   push(`${periodLabel(p)} recalculada con la modalidad del historial`)
                 } catch (err) {
                   push(err instanceof Error ? err.message : "No se pudo recalcular", "danger")
                 }
               }}
-              onChange={(employees) => setData((d) => ({ ...d, employees }))}
-              onNotify={push}
+              onChange={(employees) => edit((d) => ({ ...d, employees }))}
+              onNotify={notify}
             />
           )}
           {activeTab === "registro" && (
@@ -915,23 +1133,23 @@ export default function App() {
               loans={data.loans}
               readOnly={!!closed}
               hidePay={restricted}
-              onChange={(timeEntries) => setData((d) => ({ ...d, timeEntries }))}
+              onChange={(timeEntries) => edit((d) => ({ ...d, timeEntries }))}
               // Con permisos limitados los datos llegan sin salarios: guardar la
               // lista de colaboradores desde ahí subiría esa copia recortada.
               onReorder={
                 restricted
                   ? undefined
-                  : (employees) => setData((d) => ({ ...d, employees }))
+                  : (employees) => edit((d) => ({ ...d, employees }))
               }
-              onNotify={push}
+              onNotify={notify}
             />
           )}
           {activeTab === "contabilidad" && (
             <Contabilidad
               data={data}
               rules={rules}
-              onChange={(patch) => setData((d) => ({ ...d, ...patch }))}
-              onNotify={push}
+              onChange={(patch) => edit((d) => ({ ...d, ...patch }))}
+              onNotify={notify}
             />
           )}
           {activeTab === "costos" && (
@@ -942,21 +1160,22 @@ export default function App() {
               // administrador. Solo una cuenta de rango limitado (p. ej. la
               // "costos" compartida por estación) no lo es.
               isAdmin={isAdmin}
-              onChange={(patch) => setData((d) => ({ ...d, ...patch }))}
-              onNotify={push}
+              onChange={(patch) => edit((d) => ({ ...d, ...patch }))}
+              onNotify={notify}
             />
           )}
           {activeTab === "gastos" && (
             <Gastos
               data={data}
               readOnly={readOnlyAll}
-              onChange={(patch) => setData((d) => ({ ...d, ...patch }))}
-              onNotify={push}
+              onChange={(patch) => edit((d) => ({ ...d, ...patch }))}
+              onNotify={notify}
             />
           )}
           {activeTab === "config" && restricted && (
             <div className="space-y-5 max-w-3xl">
               <NubePanel cloud={cloud} onNotify={push} />
+              {appearance}
             </div>
           )}
           {activeTab === "config" && !restricted && (
@@ -967,20 +1186,21 @@ export default function App() {
               activeProfileId={activeId}
               onSwitchProfile={switchProfile}
               onDeleteProfile={removeProfile}
-              onChange={setData}
-              onNotify={push}
+              onChange={edit}
+              onNotify={notify}
+              onBring={bringInto}
+              appearance={appearance}
               cloudPanel={
                 cloud.available ? (
                   <NubePanel cloud={cloud} onNotify={push} />
                 ) : undefined
               }
-              cloud={cloud}
             />
           )}
         </Suspense>
       </main>
 
-      <footer className="max-w-7xl mx-auto px-4 pb-8 text-[11px] text-subtle">
+      <footer className="max-w-7xl mx-auto px-4 pb-8 text-[0.6875rem] text-subtle">
         {usesPayPeriod && (
           <>
             Período {start} — {end} · {MONTHS_ES[data.currentPeriod.month - 1]}{" "}
@@ -1047,7 +1267,19 @@ export default function App() {
       <ConflictDialog cloud={cloud} localData={data} />
       <MergePrompt cloud={cloud} onNotify={push} />
 
-      <ToastStack toasts={toasts} />
+      {/* En el celular la barra de arriba no tiene sitio: va al alcance del pulgar. */}
+      {canUndo && (
+        <button
+          type="button"
+          onClick={undoLast}
+          className="sm:hidden fixed bottom-4 left-4 z-30 flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-surface text-fg border border-line-strong shadow-modal text-xs font-bold"
+        >
+          <Icon name="undo" />
+          Deshacer
+        </button>
+      )}
+
+      <ToastStack toasts={toasts} onDismiss={dismiss} />
     </div>
   )
 }
@@ -1075,10 +1307,20 @@ function PeriodNav({
   locked: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const years = Array.from(
-    { length: 7 },
-    (_, i) => new Date().getFullYear() - 3 + i,
-  )
+  // Siempre incluye el año que se está viendo: con las flechas se puede llegar
+  // más lejos que la lista y el selector mostraba otro año.
+  const thisYear = new Date().getFullYear()
+  const from = Math.min(thisYear - 5, period.year)
+  const to = Math.max(thisYear + 2, period.year)
+  const years = Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  const today = periodForDate(todayISO())
+  const isToday = periodKey(today) === periodKey(period)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [open])
 
   return (
     <div className="relative flex items-center gap-0.5 bg-nav-raised rounded-xl p-0.5">
@@ -1105,7 +1347,7 @@ function PeriodNav({
           </span>{" "}
           {period.year}
         </span>
-        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand text-brand-fg">
+        <span className="text-[0.625rem] font-bold px-1.5 py-0.5 rounded bg-brand text-brand-fg">
           Q{period.half}
         </span>
         <Icon name="chevronDown" className="w-3 h-3 text-nav-muted" />
@@ -1162,6 +1404,19 @@ function PeriodNav({
               ]}
               size="sm"
             />
+            {!isToday && (
+              <Button
+                size="sm"
+                icon="calendar"
+                className="w-full mt-3"
+                onClick={() => {
+                  onChange(today)
+                  setOpen(false)
+                }}
+              >
+                Ir a la quincena de hoy
+              </Button>
+            )}
           </div>
         </>
       )}
@@ -1222,7 +1477,7 @@ function ExportItem({
       </span>
       <span>
         <span className="block text-sm font-bold text-fg">{title}</span>
-        <span className="block text-[11px] text-muted">{desc}</span>
+        <span className="block text-[0.6875rem] text-muted">{desc}</span>
       </span>
     </button>
   )

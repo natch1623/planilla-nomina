@@ -15,6 +15,7 @@ import {
 } from "../utils/schedule"
 import Icon from "./Icon"
 import {
+  NumberInput,
   Badge,
   Button,
   Field,
@@ -286,7 +287,7 @@ export default function LlenadoRapido({
                   }`}
                 >
                   <span
-                    className={`w-5 h-5 rounded-full grid place-items-center text-[9px] font-bold ${
+                    className={`w-5 h-5 rounded-full grid place-items-center text-[0.5625rem] font-bold ${
                       e.category === "profesional"
                         ? "bg-violet text-white"
                         : "bg-ok text-white"
@@ -344,7 +345,7 @@ export default function LlenadoRapido({
 
         {useOwnSchedule ? (
           <div className="rounded-2xl border border-line divide-y divide-line overflow-hidden">
-            <p className="flex items-center gap-2 px-3 py-2 bg-brand-soft text-[11px] text-brand">
+            <p className="flex items-center gap-2 px-3 py-2 bg-brand-soft text-[0.6875rem] text-brand">
               <Icon name="clock" className="w-3.5 h-3.5 shrink-0" />
               Solo se llenan los días laborables de cada quien, con sus propias
               horas.
@@ -358,7 +359,7 @@ export default function LlenadoRapido({
                 selectedEmployees.map((e) => (
                   <div
                     key={e.id}
-                    className="flex items-center gap-2 px-3 py-2 text-[11px]"
+                    className="flex items-center gap-2 px-3 py-2 text-[0.6875rem]"
                   >
                     <span className="font-semibold text-fg truncate">
                       {e.name.split(" ")[0]}
@@ -387,7 +388,7 @@ export default function LlenadoRapido({
                   { value: "finde" as DayScope, label: "Sáb–Dom" },
                 ]}
               />
-              <p className="text-[11px] text-subtle mt-1.5">
+              <p className="text-[0.6875rem] text-subtle mt-1.5">
                 {dates.filter((d) => matchesScope(d, scope)).length} días
                 {dates.length > 0 &&
                   ` · del ${dayNum(dates[0])} al ${dayNum(dates[dates.length - 1])}`}
@@ -419,13 +420,14 @@ export default function LlenadoRapido({
                   <div className="flex items-center gap-2">
                     {lunchBreak && (
                       <>
-                        <input
-                          type="number"
-                          min={0}
+                        <NumberInput
+                          compact
+                          showZero
+                          integer
                           max={180}
                           value={lunchDuration}
-                          onChange={(e) =>
-                            setLunchDuration(parseInt(e.target.value) || 0)
+                          onChange={(v) =>
+                            setLunchDuration(v)
                           }
                           aria-label="Minutos de almuerzo"
                           className={`${inputClass} w-16 py-1 font-mono`}
@@ -471,7 +473,7 @@ export default function LlenadoRapido({
             <div className="text-sm font-semibold text-fg">
               Sobrescribir registros existentes
             </div>
-            <div className="text-[11px] text-muted">
+            <div className="text-[0.6875rem] text-muted">
               {overwrite
                 ? "Se reemplazarán los días que ya tengan datos"
                 : `Se respetarán ${preview.willSkip} día(s) ya registrados`}

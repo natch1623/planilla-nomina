@@ -9,6 +9,7 @@ import {
 import { budgetStatuses } from "../../utils/finance"
 import Icon from "../Icon"
 import {
+  NumberInput,
   Badge,
   Button,
   Card,
@@ -164,7 +165,7 @@ export default function Presupuestos({ data, onChange, onNotify }: ViewProps) {
               max={totals.limit}
               tone={totals.spent > totals.limit ? "danger" : "ok"}
             />
-            <p className="text-[11px] text-subtle mt-2">
+            <p className="text-[0.6875rem] text-subtle mt-2">
               {totals.spent > totals.limit
                 ? `Excedido por $${fmt(totals.spent - totals.limit)}`
                 : `Quedan $${fmt(totals.limit - totals.spent)} disponibles este mes`}
@@ -181,7 +182,7 @@ export default function Presupuestos({ data, onChange, onNotify }: ViewProps) {
                       <p className="font-semibold text-fg truncate">
                         {s.category}
                       </p>
-                      <p className="text-[11px] text-muted">
+                      <p className="text-[0.6875rem] text-muted">
                         Techo mensual ${fmt(s.limit)}
                       </p>
                     </div>
@@ -304,12 +305,9 @@ export default function Presupuestos({ data, onChange, onNotify }: ViewProps) {
               label="Techo mensual (USD)"
               hint="Se compara contra los gastos registrados de esa categoría cada mes"
             >
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={limit || ""}
-                onChange={(e) => setLimit(parseFloat(e.target.value) || 0)}
+              <NumberInput
+                value={limit}
+                onChange={(v) => setLimit(v)}
                 placeholder="0.00"
                 className={inputNumClass}
               />

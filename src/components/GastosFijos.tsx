@@ -48,6 +48,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
+  NumberInput,
   IconButton,
   Modal,
   Toggle,
@@ -608,7 +609,7 @@ export default function GastosFijos({
                   Otro servicio…
                 </Button>
               </div>
-              <p className="text-[11px] text-muted">
+              <p className="text-[0.6875rem] text-muted">
                 El monto y el día de vencimiento se completan después tocando el
                 nombre de cada uno.
               </p>
@@ -1087,10 +1088,10 @@ function ServiceRow({
             )}
           </p>
           {!payment && paid > 0 && (
-            <p className="text-[11px] font-semibold text-amber">Abonado ${fmt(paid)}</p>
+            <p className="text-[0.6875rem] font-semibold text-amber">Abonado ${fmt(paid)}</p>
           )}
           {attachments > 0 && (
-            <p className="text-[11px] text-muted flex items-center justify-end gap-1">
+            <p className="text-[0.6875rem] text-muted flex items-center justify-end gap-1">
               <Icon name="paperclip" className="w-3 h-3" />
               {attachments === 1 ? "Recibo" : `${attachments} archivos`}
             </p>
@@ -1158,7 +1159,7 @@ function HistoryTable({
       <div ref={scroller} className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-y border-line bg-raised text-[11px] font-bold text-muted uppercase tracking-wide">
+            <tr className="border-y border-line bg-raised text-[0.6875rem] font-bold text-muted uppercase tracking-wide">
               <th className="text-left px-4 py-2 sticky left-0 bg-raised">Servicio</th>
               {months.map((m) => (
                 <th key={m} className="text-right px-3 py-2 whitespace-nowrap">
@@ -1181,7 +1182,7 @@ function HistoryTable({
                   ) : (
                     <span className="font-semibold text-fg whitespace-nowrap">{e.name}</span>
                   )}
-                  {!e.active && <span className="text-[11px] text-muted ml-1">(baja)</span>}
+                  {!e.active && <span className="text-[0.6875rem] text-muted ml-1">(baja)</span>}
                 </td>
                 {months.map((m) => {
                   const monthPayments = paymentsFor(payments, e.id, m)
@@ -1369,14 +1370,10 @@ function ServiceFields({
           label="Monto aproximado (USD)"
           hint="Se usa mientras no haya facturas anteriores"
         >
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="0.01"
-            value={draft.estimatedAmount || ""}
-            onChange={(e) =>
-              onChange({ estimatedAmount: Math.max(0, parseFloat(e.target.value) || 0) })
+          <NumberInput
+            value={draft.estimatedAmount}
+            onChange={(n) =>
+              onChange({ estimatedAmount: n })
             }
             placeholder="0.00"
             className={inputNumClass}
@@ -1390,17 +1387,11 @@ function ServiceFields({
               : "Del mes en que llega la factura; vacío si no tiene fecha fija"
           }
         >
-          <input
-            type="number"
-            inputMode="numeric"
-            min="1"
-            max="31"
-            step="1"
-            value={draft.dueDay || ""}
-            onChange={(e) => {
-              const day = parseInt(e.target.value, 10)
-              onChange({ dueDay: day >= 1 && day <= 31 ? day : 0 })
-            }}
+          <NumberInput
+            integer
+            max={31}
+            value={draft.dueDay}
+            onChange={(dueDay) => onChange({ dueDay })}
             placeholder="Ej. 15"
             className={inputNumClass}
           />
@@ -1444,7 +1435,7 @@ function ServiceFields({
             ))}
           </select>
         </div>
-        <span className="block text-[11px] text-muted mt-1">
+        <span className="block text-[0.6875rem] text-muted mt-1">
           {draft.frequency === 1
             ? "Los meses anteriores no aparecen como pendientes"
             : "Desde ese mes se cuentan los siguientes cobros"}
@@ -1464,7 +1455,7 @@ function ServiceFields({
         <div className="flex items-center justify-between gap-3 pt-1">
           <div>
             <p className="text-sm font-semibold text-fg">Anotar los pagos en Contabilidad</p>
-            <p className="text-[11px] text-muted">
+            <p className="text-[0.6875rem] text-muted">
               Cada pago se registra también como gasto, para que el flujo de caja
               y el estado de resultados lo incluyan sin escribirlo dos veces.
             </p>
@@ -1481,7 +1472,7 @@ function ServiceFields({
         <div className="flex items-center justify-between gap-3 pt-1">
           <div>
             <p className="text-sm font-semibold text-fg">Servicio activo</p>
-            <p className="text-[11px] text-muted">
+            <p className="text-[0.6875rem] text-muted">
               Desactívalo si se dio de baja: deja de pedirse cada mes y se
               conserva lo ya pagado.
             </p>
@@ -1681,14 +1672,10 @@ function PaymentFields({
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
           <Field label={draft.partial ? "Monto del abono (USD)" : abonado > 0 ? "Monto que se paga ahora (USD)" : "Monto de la factura (USD)"}>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              value={draft.amount || ""}
-              onChange={(e) =>
-                onChange({ amount: Math.max(0, parseFloat(e.target.value) || 0) })
+            <NumberInput
+              value={draft.amount}
+              onChange={(n) =>
+                onChange({ amount: n })
               }
               placeholder={suggested > 0 ? `aprox. ${fmt(suggested)}` : "0.00"}
               autoFocus
@@ -1752,7 +1739,7 @@ function PaymentFields({
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-fg">Es un abono</p>
-          <p className="text-[11px] text-muted">
+          <p className="text-[0.6875rem] text-muted">
             Se pagó solo una parte: la factura sigue pendiente hasta saldarla.
           </p>
         </div>
@@ -1835,7 +1822,7 @@ function PaymentFields({
       </div>
 
       {records && (
-        <p className="text-[11px] text-muted flex items-start gap-1">
+        <p className="text-[0.6875rem] text-muted flex items-start gap-1">
           <Icon name="receipt" className="w-3.5 h-3.5 shrink-0 mt-px" />
           {draft.transactionId
             ? "Su gasto en Contabilidad se actualiza al guardar."
@@ -1867,7 +1854,7 @@ function ArrearsFields({
     <fieldset className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2.5">
       <legend className="sr-only">Meses atrasados</legend>
       <p className="text-sm font-semibold text-fg">¿Pagaste también meses atrasados?</p>
-      <p className="text-[11px] text-muted mb-2">
+      <p className="text-[0.6875rem] text-muted mb-2">
         Márcalos y escribe lo que costó cada factura: quedan saldados con este mismo pago.
       </p>
       <ul className="space-y-2">
@@ -1885,13 +1872,10 @@ function ArrearsFields({
                 <span className="text-sm text-fg">{longMonth(a.month)}</span>
               </label>
               {a.selected && (
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="0.01"
-                  value={a.amount || ""}
-                  onChange={(e) => set(i, { amount: Math.max(0, parseFloat(e.target.value) || 0) })}
+                <NumberInput
+                  compact
+                  value={a.amount}
+                  onChange={(n) => set(i, { amount: n })}
                   placeholder="Monto"
                   aria-label={`Monto de ${longMonth(a.month)}`}
                   aria-invalid={missing || undefined}
@@ -1903,7 +1887,7 @@ function ArrearsFields({
         })}
       </ul>
       {total > 0 && (
-        <p className="text-[11px] text-muted mt-2">
+        <p className="text-[0.6875rem] text-muted mt-2">
           Atrasados: <span className="num font-semibold text-fg">${fmt(total)}</span>
         </p>
       )}

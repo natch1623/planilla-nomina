@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { ReactNode } from "react"
+import type { InputHTMLAttributes, ReactNode } from "react"
+import { MAX_AMOUNT, parseNumberText } from "../utils/numberText"
+import { fmt } from "../utils/calculations"
 import Icon from "./Icon"
 import type { IconName } from "./Icon"
 
@@ -207,7 +209,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${TONE_SOFT[tone]} ${className}`}
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-bold ${TONE_SOFT[tone]} ${className}`}
     >
       {children}
     </span>
@@ -228,14 +230,25 @@ export function Field({
   className?: string
 }) {
   return (
-    <label className={`block ${className}`}>
+    <label
+      className={`block ${className}`}
+      onClick={(e) => {
+        // Una etiqueta activa su primer control: si son botones, tocar el
+        // título cambiaba la opción elegida sin querer.
+        const target = e.target as HTMLElement
+        if (
+          !target.closest("button, a, input, select, textarea") &&
+          e.currentTarget.control instanceof HTMLButtonElement
+        ) e.preventDefault()
+      }}
+    >
       <span className="block text-xs font-semibold text-muted mb-1.5">
         {label}
       </span>
       {children}
       {/* `muted` y no `subtle`: la pista se lee, no es decoración. */}
       {hint && (
-        <span className="block text-[11px] text-muted mt-1">{hint}</span>
+        <span className="block text-[0.6875rem] text-muted mt-1">{hint}</span>
       )}
     </label>
   )
@@ -245,6 +258,112 @@ export const inputClass =
   "w-full px-3 py-2 bg-surface border border-line rounded-xl text-sm text-fg placeholder:text-subtle focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft"
 
 export const inputNumClass = `${inputClass} font-mono tabular-nums`
+
+interface NumberInputProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type" | "min" | "max"> {
+  /** `null` = todavía sin escribir (distinto de cero). */
+  value: number | null
+  /** `empty` avisa que el campo quedó vacío; el número llega en 0. */
+  onChange: (n: number, empty: boolean) => void
+  min?: number
+  max?: number
+  integer?: boolean
+  /** Muestra el 0 escrito; por defecto un 0 se ve como campo vacío. */
+  showZero?: boolean
+  /** Vacío no es válido: al salir vuelve el valor anterior. */
+  required?: boolean
+  /** Campos angostos dentro de una fila: el aviso va solo en el borde. */
+  compact?: boolean
+}
+
+/**
+ * Campo de números para toda la aplicación.
+ *
+ * Es de texto a propósito: el nativo cambiaba de valor con la rueda del
+ * ratón, leía "3,50" como 350 en navegadores en inglés y dejaba pasar
+ * negativos o cifras fuera de rango. Lo que no se entiende se avisa mientras
+ * se escribe y, al salir, vuelve el valor que había: nunca se guarda a medias.
+ */
+export function NumberInput({
+  value,
+  onChange,
+  min = 0,
+  max = MAX_AMOUNT,
+  integer = false,
+  showZero = false,
+  required = false,
+  compact = false,
+  className = inputNumClass,
+  onFocus,
+  onBlur,
+  onKeyDown,
+  ...rest
+}: NumberInputProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const before = useRef(value)
+
+  const shown = value === null || (value === 0 && !showZero) ? "" : String(value)
+  const read = (text: string): number | null => {
+    const n = parseNumberText(text)
+    if (n === null || n < min || n > max || (integer && !Number.isInteger(n))) return null
+    return n
+  }
+  const isBad = (text: string) => (text.trim() === "" ? required : read(text) === null)
+  const bad = draft !== null && isBad(draft)
+  const plain = (n: number) => (Number.isInteger(n) ? String(n) : fmt(n))
+  const help = `Escribe un número${integer ? " entero" : ""} entre ${plain(min)} y ${max === MAX_AMOUNT ? fmt(max) : plain(max)}`
+
+  return (
+    <>
+      <input
+        {...rest}
+        type="text"
+        inputMode={integer ? "numeric" : "decimal"}
+        autoComplete="off"
+        value={draft ?? shown}
+        title={bad ? help : rest.title}
+        aria-invalid={bad || rest["aria-invalid"] || undefined}
+        className={`${className} ${bad ? "border-danger!" : ""}`}
+        onFocus={(e) => {
+          before.current = value
+          setDraft(shown)
+          e.currentTarget.select()
+          onFocus?.(e)
+        }}
+        onChange={(e) => {
+          const text = e.target.value
+          if (draft === null) before.current = value
+          setDraft(text)
+          if (text.trim() === "") {
+            if (!required) onChange(0, true)
+            return
+          }
+          const n = read(text)
+          if (n !== null) onChange(n, false)
+        }}
+        onBlur={(e) => {
+          if (bad) onChange(before.current ?? 0, before.current === null)
+          setDraft(null)
+          onBlur?.(e)
+        }}
+        onKeyDown={(e) => {
+          // Enter guarda el formulario: con un número a medias no debe hacerlo.
+          if (e.key === "Enter" && bad) {
+            e.preventDefault()
+            e.stopPropagation()
+            return
+          }
+          onKeyDown?.(e)
+        }}
+      />
+      {bad && !compact && draft !== "" && (
+        <span role="alert" className="block text-[0.6875rem] font-semibold text-danger mt-1">
+          {help}
+        </span>
+      )}
+    </>
+  )
+}
 
 export function Toggle({
   checked,
@@ -507,6 +626,12 @@ export interface ToastMessage {
   id: number
   text: string
   tone: Tone
+  action?: ToastAction
+}
+
+export interface ToastAction {
+  label: string
+  run: () => void
 }
 
 export function useToasts() {
@@ -514,19 +639,32 @@ export function useToasts() {
 
   // Estable entre renders: los efectos que avisan de un error lo llevan en sus
   // dependencias, y una función nueva cada vez los volvería a disparar.
-  const push = useCallback((text: string, tone: Tone = "ok") => {
+  const push = useCallback((text: string, tone: Tone = "ok", action?: ToastAction) => {
     const id = Date.now() + Math.random()
-    setToasts((t) => [...t, { id, text, tone }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200)
+    // Como mucho tres a la vez: tocar muchas veces seguidas tapaba la pantalla.
+    setToasts((t) => [...t, { id, text, tone, action }].slice(-3))
+    // Con un botón hay que dar tiempo a leerlo y alcanzarlo.
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 8000 : 3200)
   }, [])
 
-  return { toasts, push }
+  const dismiss = useCallback(
+    (id: number) => setToasts((t) => t.filter((x) => x.id !== id)),
+    [],
+  )
+
+  return { toasts, push, dismiss }
 }
 
-export function ToastStack({ toasts }: { toasts: ToastMessage[] }) {
+export function ToastStack({
+  toasts,
+  onDismiss,
+}: {
+  toasts: ToastMessage[]
+  onDismiss?: (id: number) => void
+}) {
   return (
     <div
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] flex flex-col items-center gap-2 pointer-events-none"
+      className="fixed bottom-4 max-sm:bottom-20 left-1/2 -translate-x-1/2 z-[70] flex flex-col items-center gap-2 pointer-events-none"
       role="status"
       aria-live="polite"
     >
@@ -537,6 +675,18 @@ export function ToastStack({ toasts }: { toasts: ToastMessage[] }) {
         >
           <span className={`w-1.5 h-1.5 rounded-full ${TONE_DOT[t.tone]}`} />
           {t.text}
+          {t.action && (
+            <button
+              type="button"
+              onClick={() => {
+                t.action?.run()
+                onDismiss?.(t.id)
+              }}
+              className="pointer-events-auto ml-2 px-2 py-1 -my-1 rounded-lg font-bold underline underline-offset-2 hover:bg-white/10"
+            >
+              {t.action.label}
+            </button>
+          )}
         </div>
       ))}
     </div>

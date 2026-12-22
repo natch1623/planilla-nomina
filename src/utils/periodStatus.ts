@@ -1,0 +1,78 @@
+import type { AppData } from "../types"
+import { getPeriodDates } from "../store"
+import { calcWorkedHours, employeesInPeriod, missingTime, recordsHours } from "./calculations"
+
+/** Más de esto en un solo día suele ser una hora mal escrita (AM por PM). */
+export const LONG_SHIFT_HOURS = 14
+
+export type PeriodIssueKind = "sin-tarifa" | "invalido" | "incompleto" | "turno-largo" | "sin-registro"
+
+export interface PeriodIssue {
+  kind: PeriodIssueKind
+  title: string
+  /** A quién o a qué día afecta, listo para mostrar. */
+  items: string[]
+  /** Dónde se corrige. */
+  tab: "registro" | "empleados"
+}
+
+export interface PeriodStatus {
+  stage: "futura" | "vacia" | "en-curso" | "lista"
+  issues: PeriodIssue[]
+}
+
+/**
+ * Qué falta para pagar la quincena abierta con tranquilidad. No corrige ni
+ * bloquea nada: junta en un solo lugar lo que antes había que ir a buscar día
+ * por día en el registro.
+ */
+export function periodStatus(data: AppData, today: string): PeriodStatus {
+  const { start, end } = getPeriodDates(data.currentPeriod)
+  const entries = data.timeEntries.filter((e) => e.date >= start && e.date <= end)
+  const people = employeesInPeriod(data.employees, entries)
+  const byId = new Map(people.map((e) => [e.id, e]))
+  const withEntries = new Set(entries.map((e) => e.employeeId))
+  const first = (name: string) => name.trim().split(/\s+/).slice(0, 2).join(" ") || "Sin nombre"
+
+  const found: Record<PeriodIssueKind, string[]> = {
+    "sin-tarifa": [], invalido: [], incompleto: [], "turno-largo": [], "sin-registro": [],
+  }
+
+  for (const e of people) {
+    const rate = e.paymentType === "hourly" ? e.hourlyRate : e.paymentType === "daily" ? e.dailyRate : e.fixedSalary
+    if (!(rate > 0)) found["sin-tarifa"].push(first(e.name))
+    // Un salario fijo sin control de horas cobra completo sin anotar nada.
+    if (start <= today && e.active && !withEntries.has(e.id) && (e.paymentType !== "fixed" || e.trackHours)) {
+      found["sin-registro"].push(first(e.name))
+    }
+  }
+
+  for (const entry of [...entries].sort((a, b) => a.date.localeCompare(b.date))) {
+    const employee = byId.get(entry.employeeId)
+    if (!employee || !recordsHours(employee)) continue
+    const label = `${first(employee.name)} · día ${Number(entry.date.slice(8))}`
+    // Un feriado sin horas es un feriado no trabajado, no un olvido.
+    const missing = missingTime(entry)
+    if (missing) {
+      if (!(entry.dayType === "feriado" && missing === "ambas")) found.incompleto.push(label)
+      continue
+    }
+    const worked = calcWorkedHours(entry)
+    if (worked.invalid) found.invalido.push(label)
+    else if (worked.total > LONG_SHIFT_HOURS) found["turno-largo"].push(`${label} (${Math.round(worked.total * 10) / 10} h)`)
+  }
+
+  const meta: [PeriodIssueKind, string, PeriodIssue["tab"]][] = [
+    ["sin-tarifa", "Sin tarifa o salario: su pago sale en cero", "empleados"],
+    ["invalido", "La entrada y la salida no cuadran: ese día no se paga", "registro"],
+    ["incompleto", "Falta la entrada o la salida: ese día no se paga", "registro"],
+    ["turno-largo", `Turnos de más de ${LONG_SHIFT_HOURS} horas: revisa AM y PM`, "registro"],
+    ["sin-registro", "Sin ningún día anotado en esta quincena", "registro"],
+  ]
+  const issues = meta
+    .filter(([kind]) => found[kind].length > 0)
+    .map(([kind, title, tab]) => ({ kind, title, items: found[kind], tab }))
+
+  const stage = start > today ? "futura" : entries.length === 0 ? "vacia" : end >= today ? "en-curso" : "lista"
+  return { stage, issues }
+}

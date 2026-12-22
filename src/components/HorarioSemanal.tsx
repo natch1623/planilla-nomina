@@ -10,7 +10,7 @@ import {
   workingDaysCount,
 } from "../utils/schedule"
 import Icon from "./Icon"
-import { Toggle, inputClass } from "./ui"
+import { NumberInput, Toggle, inputClass } from "./ui"
 
 interface Props {
   schedule: WeeklySchedule
@@ -63,7 +63,7 @@ export default function HorarioSemanal({ schedule, onChange }: Props) {
               <span className="block text-xs font-bold text-fg">
                 {preset.label}
               </span>
-              <span className="block text-[11px] text-muted">
+              <span className="block text-[0.6875rem] text-muted">
                 {preset.description}
               </span>
             </button>
@@ -139,7 +139,7 @@ export default function HorarioSemanal({ schedule, onChange }: Props) {
 
               {day.works && (
                 <div className="flex items-center gap-3 flex-wrap mt-2 pl-[52px]">
-                  <label className="flex items-center gap-2 text-[11px] text-muted">
+                  <label className="flex items-center gap-2 text-[0.6875rem] text-muted">
                     <input
                       type="checkbox"
                       checked={day.lunchBreak}
@@ -152,26 +152,27 @@ export default function HorarioSemanal({ schedule, onChange }: Props) {
                   </label>
                   {day.lunchBreak && (
                     <span className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min={0}
+                      <NumberInput
+                        compact
+                        showZero
+                        integer
                         max={180}
                         value={day.lunchDuration}
-                        onChange={(e) =>
+                        onChange={(v) =>
                           updateDay(weekday, {
-                            lunchDuration: parseInt(e.target.value) || 0,
+                            lunchDuration: v,
                           })
                         }
                         aria-label={`Minutos de almuerzo ${WEEKDAY_LONG[weekday]}`}
                         className={`${inputClass} w-16 py-1 font-mono text-xs`}
                       />
-                      <span className="text-[11px] text-muted">min</span>
+                      <span className="text-[0.6875rem] text-muted">min</span>
                     </span>
                   )}
                   <span className="ml-auto flex items-center gap-2">
                     {crossesMidnight && (
                       <span
-                        className="text-[11px] font-semibold text-violet"
+                        className="text-[0.6875rem] font-semibold text-violet"
                         title="Turno nocturno"
                       >
                         ↷ nocturno

@@ -289,7 +289,7 @@ function Salud({ health }: { health: HealthReport }) {
               className="rounded-xl border border-line p-3 bg-raised"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-muted uppercase tracking-wide">
+                <span className="text-[0.6875rem] font-semibold text-muted uppercase tracking-wide">
                   {i.label}
                 </span>
                 <span className={`w-2 h-2 rounded-full shrink-0 ${DOT[t]}`} />
@@ -297,7 +297,7 @@ function Salud({ health }: { health: HealthReport }) {
               <div className={`num text-lg font-extrabold mt-1 ${TONE_FG[t]}`}>
                 {i.display}
               </div>
-              <p className="text-[11px] text-subtle mt-0.5 leading-snug">
+              <p className="text-[0.6875rem] text-subtle mt-0.5 leading-snug">
                 {i.hint}
               </p>
             </div>

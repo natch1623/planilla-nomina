@@ -19,6 +19,7 @@ import {
 import { AttachmentList, AttachmentPicker } from "../Adjuntos"
 import Icon from "../Icon"
 import {
+  NumberInput,
   Button,
   Card,
   ConfirmDialog,
@@ -453,13 +454,9 @@ function DailyFields({
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
           <Field label="Monto (USD)">
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              value={draft.amount || ""}
-              onChange={(e) => onChange({ amount: Math.max(0, parseFloat(e.target.value) || 0) })}
+            <NumberInput
+              value={draft.amount}
+              onChange={(v) => onChange({ amount: v })}
               placeholder="0.00"
               autoFocus
               aria-invalid={missingAmount || undefined}
@@ -579,7 +576,7 @@ function DailyFields({
       </div>
 
       {willRecord && (
-        <p className="text-[11px] text-muted flex items-start gap-1">
+        <p className="text-[0.6875rem] text-muted flex items-start gap-1">
           <Icon name="receipt" className="w-3.5 h-3.5 shrink-0 mt-px" />
           {draft.transactionId
             ? "Su gasto en Contabilidad se actualiza al guardar."

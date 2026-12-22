@@ -29,8 +29,8 @@
   /* 5.3:1 sobre el fondo de la app; el #64748b de antes daba 4.2 y no
      llegaba al 4.5 mínimo para texto normal. */
   --muted: #56657b;
-  /* Decorativo (separadores, "—"): no alcanza para texto que se lee. */
-  --subtle: #94a3b8;
+  /* El más tenue, pero también lleva texto: 4.5:1 sobre las tarjetas. */
+  --subtle: #67768c;
 
   --nav: #16243d;
   --nav-fg: #ffffff;
@@ -102,7 +102,7 @@
 
   --fg: #e7eef9;
   --muted: #93a3bc;
-  --subtle: #64748b;
+  --subtle: #7f8fa7;
 
   --nav: #101720;
   --nav-fg: #f1f5fb;
@@ -151,6 +151,96 @@
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-md: 0 4px 14px -4px rgb(0 0 0 / 0.55);
   --shadow-lg: 0 18px 40px -12px rgb(0 0 0 / 0.7);
+}
+
+/* ---------------------------------------------------------------
+   Color por empresa (`data-accent`, ver src/prefs.ts). Cambia marca y barra
+   superior; los tonos de estado no, porque verde y rojo significan algo.
+   Todos pasan 4.5:1 en claro y en oscuro.
+   --------------------------------------------------------------- */
+[data-theme='light'][data-accent='turquesa'] {
+  --brand: #0f766e;
+  --brand-hover: #115e59;
+  --brand-soft: #dcf5f1;
+  --nav: #12302f;
+  --nav-raised: #0b2221;
+  --nav-line: #24504d;
+  --nav-muted: #8fb8b4;
+}
+[data-theme='dark'][data-accent='turquesa'] {
+  --brand: #2dd4bf;
+  --brand-hover: #5eead4;
+  --brand-soft: #0e2c29;
+}
+[data-theme='light'][data-accent='verde'] {
+  --brand: #166f36;
+  --brand-hover: #14532d;
+  --brand-soft: #e2f6e8;
+  --nav: #14301f;
+  --nav-raised: #0c2015;
+  --nav-line: #275238;
+  --nav-muted: #94b8a1;
+}
+[data-theme='dark'][data-accent='verde'] {
+  --brand: #4ade80;
+  --brand-hover: #86efac;
+  --brand-soft: #11291a;
+}
+[data-theme='light'][data-accent='morado'] {
+  --brand: #6d3bd1;
+  --brand-hover: #5a2bb8;
+  --brand-soft: #f0eafd;
+  --nav: #271a45;
+  --nav-raised: #1b1131;
+  --nav-line: #41306b;
+  --nav-muted: #ab9ccb;
+}
+[data-theme='dark'][data-accent='morado'] {
+  --brand: #a78bfa;
+  --brand-hover: #c4b5fd;
+  --brand-soft: #221c3a;
+}
+[data-theme='light'][data-accent='vino'] {
+  --brand: #b01750;
+  --brand-hover: #8f1141;
+  --brand-soft: #fdeaf1;
+  --nav: #3a1528;
+  --nav-raised: #280d1b;
+  --nav-line: #5c2a43;
+  --nav-muted: #c59bae;
+}
+[data-theme='dark'][data-accent='vino'] {
+  --brand: #f472b6;
+  --brand-hover: #f9a8d4;
+  --brand-soft: #351a28;
+}
+[data-theme='light'][data-accent='terracota'] {
+  --brand: #a8420f;
+  --brand-hover: #87330a;
+  --brand-soft: #fdeee4;
+  --nav: #3a2117;
+  --nav-raised: #28160e;
+  --nav-line: #5c3b2c;
+  --nav-muted: #c2a394;
+}
+[data-theme='dark'][data-accent='terracota'] {
+  --brand: #fb923c;
+  --brand-hover: #fdba74;
+  --brand-soft: #331f12;
+}
+[data-theme='light'][data-accent='grafito'] {
+  --brand: #475569;
+  --brand-hover: #334155;
+  --brand-soft: #eaeef3;
+  --nav: #1f2630;
+  --nav-raised: #151a22;
+  --nav-line: #38424f;
+  --nav-muted: #98a5b6;
+}
+[data-theme='dark'][data-accent='grafito'] {
+  --brand: #a9b7ca;
+  --brand-hover: #c6d0de;
+  --brand-soft: #232c38;
 }
 
 /*
@@ -219,6 +309,23 @@
 
 html {
   font-family: var(--font-sans);
+}
+
+/* Tamaño de letra elegido en Apariencia: todo está en rem y crece parejo. En
+   el celular sube menos, porque la barra de arriba tiene que seguir cabiendo. */
+html[data-text='grande'] {
+  font-size: 106.25%;
+}
+html[data-text='mayor'] {
+  font-size: 112.5%;
+}
+@media (min-width: 640px) {
+  html[data-text='grande'] {
+    font-size: 112.5%;
+  }
+  html[data-text='mayor'] {
+    font-size: 125%;
+  }
 }
 
 body {

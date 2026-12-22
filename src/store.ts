@@ -45,7 +45,8 @@ const STORAGE_KEY = "planilla_data"
 export const DATA_VERSION = 17
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-const TIME_RE = /^\d{2}:\d{2}$/
+// Solo horas que existen: un "99:99" importado pagaba 83 horas extra.
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 
 const now = new Date()
 const currentDay = now.getDate()
@@ -1011,14 +1012,24 @@ export function storageFailure(): StorageFailure | null { return lastStorageFail
 export function saveProfileData(id: string, data: AppData, source: "local" | "cloud" = "local"): boolean {
   try {
     const serialized = JSON.stringify(data)
-    decodeStoredData(serialized, dataKey(id))
+    // Un cambio inválido se rechaza sin tocar lo guardado; no es un daño del
+    // almacenamiento y no debe detener la aplicación.
+    try { decodeStoredData(serialized, dataKey(id)) }
+    catch (err) {
+      if (err instanceof StorageFailure && err.kind === "corrupt") throw new StorageFailure("rejected", "El cambio dejaba datos incompletos.", dataKey(id))
+      throw err
+    }
     const previous = localStorage.getItem(dataKey(id))
     if (previous !== null) {
       const raw = JSON.parse(previous)
       // Una descarga autorizada puede ser una proyección sin salarios/archivos.
       // Su integridad ya la comprobó el servidor; el contexto y las ediciones
       // concurrentes se comprueban antes de llegar aquí, en useCloud.
-      if (source === "local" && (raw.closedPeriods?.length || raw.payrollArchives?.length)) assertPayrollIntegrity(decodeStoredData(previous), data)
+      if (source === "local" && (raw.closedPeriods?.length || raw.payrollArchives?.length)) {
+        const stored = decodeStoredData(previous)
+        try { assertPayrollIntegrity(stored, data) }
+        catch (err) { throw new StorageFailure("rejected", err instanceof Error ? err.message : "El cambio afecta una quincena cerrada.", dataKey(id)) }
+      }
     }
     writeStored(dataKey(id), serialized, true)
     lastStorageFailure = null
@@ -1140,9 +1151,45 @@ export function exportJSON(data: AppData): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url
-  a.download = `planilla_${data.currentPeriod.year}_${String(data.currentPeriod.month).padStart(2, "0")}_q${data.currentPeriod.half}.json`
+  // Con el nombre de la empresa y la fecha de hoy: "planilla_2026_12_q2" se
+  // repetía entre empresas y no decía de cuándo era la copia.
+  const company = data.companyName
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 40)
+  a.download = `respaldo_${company || "planilla"}_${todayISO()}.json`
   a.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function isRealDate(date: string): boolean {
+  const [y, m, d] = date.split("-").map(Number)
+  const parsed = new Date(Date.UTC(y, m - 1, d))
+  return y >= 1900 && y <= 2200 && parsed.getUTCMonth() === m - 1 && parsed.getUTCDate() === d
+}
+
+/**
+ * Revisa lo que la app nunca escribiría pero un archivo editado a mano o
+ * generado por otro programa sí puede traer. No se aplica a lo ya guardado:
+ * ahí rechazar dejaría a la empresa sin poder abrirse.
+ */
+export function cleanImported(data: AppData): AppData {
+  const ids = new Set(data.employees.map((e) => e.id))
+  if (ids.size !== data.employees.length) {
+    throw new Error("El archivo tiene colaboradores con el mismo identificador. Revísalo antes de importarlo.")
+  }
+  const bad = data.timeEntries.find((e) => !isRealDate(e.date))
+  if (bad) throw new Error(`El archivo tiene una fecha que no existe: ${bad.date}.`)
+
+  // Dos registros del mismo día se pagaban dos veces. Queda el último, igual
+  // que al fusionar; los de quincenas cerradas no se tocan.
+  const closed = new Set(data.closedPeriods.map((c) => c.key))
+  const byDay = new Map<string, TimeEntry>()
+  for (const e of data.timeEntries) {
+    byDay.set(closed.has(periodKeyForDate(e.date)) ? e.id : `${e.employeeId}__${e.date}`, e)
+  }
+  return byDay.size === data.timeEntries.length
+    ? data
+    : { ...data, timeEntries: [...byDay.values()] }
 }
 
 export function importJSON(file: File): Promise<AppData> {
@@ -1168,7 +1215,7 @@ export function importJSON(file: File): Promise<AppData> {
         )
         return
       }
-      try { resolve(decodeStoredData(JSON.stringify(parsed))) }
+      try { resolve(cleanImported(decodeStoredData(JSON.stringify(parsed)))) }
       catch (err) { reject(err) }
     }
     reader.onerror = () => reject(new Error("Error al leer el archivo"))

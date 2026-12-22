@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { MAX_AMOUNT } from "../../utils/numberText"
 import {
   Area,
   AreaChart,
@@ -15,6 +16,7 @@ import type { CashFlow } from "../../utils/finance"
 import { formatDate, todayISO } from "../../utils/dates"
 import Icon from "../Icon"
 import {
+  NumberInput,
   Badge,
   Button,
   Card,
@@ -251,7 +253,7 @@ export default function FlujoCaja({
             />
           </AreaChart>
         </ResponsiveContainer>
-        <p className="text-[11px] text-subtle mt-2">
+        <p className="text-[0.6875rem] text-subtle mt-2">
           Proyección basada en compromisos registrados, movimientos recurrentes
           y el promedio de los meses recientes. No es una promesa: cambia en
           cuanto registras algo nuevo.
@@ -290,7 +292,7 @@ function Row({
       <span className="min-w-0">
         <span className="block text-sm text-fg truncate">{label}</span>
         {hint && (
-          <span className="block text-[11px] text-subtle truncate">{hint}</span>
+          <span className="block text-[0.6875rem] text-subtle truncate">{hint}</span>
         )}
       </span>
       <Money value={value} tone={tone === "muted" ? "muted" : tone} />
@@ -340,11 +342,10 @@ function SaldoInicialModal({
         </p>
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Monto (USD)">
-            <input
-              type="number"
-              step="0.01"
-              value={value || ""}
-              onChange={(e) => setValue(parseFloat(e.target.value) || 0)}
+            <NumberInput
+              min={-MAX_AMOUNT}
+              value={value}
+              onChange={(v) => setValue(v)}
               placeholder="0.00"
               autoFocus
               className={inputNumClass}

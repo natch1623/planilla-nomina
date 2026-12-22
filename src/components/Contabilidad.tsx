@@ -104,7 +104,7 @@ export default function Contabilidad({
             <Icon name={v.icon} className="w-4 h-4 shrink-0" />
             {v.label}
             {v.id === "resumen" && criticals > 0 && (
-              <span className="ml-0.5 px-1.5 rounded-full bg-danger text-white text-[10px]">
+              <span className="ml-0.5 px-1.5 rounded-full bg-danger text-white text-[0.625rem]">
                 {criticals}
               </span>
             )}

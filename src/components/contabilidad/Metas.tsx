@@ -8,6 +8,7 @@ import { todayISO } from "../../utils/dates"
 import Icon from "../Icon"
 import type { IconName } from "../Icon"
 import {
+  NumberInput,
   Badge,
   Button,
   Card,
@@ -168,7 +169,7 @@ export default function Metas({ data, series, onChange, onNotify }: Props) {
                         </Badge>
                       )}
                     </div>
-                    <p className="text-[11px] text-muted mt-0.5">
+                    <p className="text-[0.6875rem] text-muted mt-0.5">
                       {meta.label} · meta ${fmt(goal.target)}
                       {goal.deadline && ` para ${monthLabel(goal.deadline)}`}
                     </p>
@@ -206,7 +207,7 @@ export default function Metas({ data, series, onChange, onNotify }: Props) {
                       {Math.max(0, Math.min(999, p.pct)).toFixed(0)}%
                     </span>
                   </div>
-                  <p className="text-[11px] text-subtle mt-1">
+                  <p className="text-[0.6875rem] text-subtle mt-1">
                     {p.monthsLeft > 0
                       ? `Quedan ${p.monthsLeft} mes${
                           p.monthsLeft === 1 ? "" : "es"
@@ -249,7 +250,7 @@ export default function Metas({ data, series, onChange, onNotify }: Props) {
                     type="button"
                     onClick={() => setForm((f) => ({ ...f, kind: k }))}
                     aria-pressed={form.kind === k}
-                    className={`flex flex-col items-center gap-1 px-2 py-2.5 rounded-xl border text-[11px] font-bold transition-colors ${
+                    className={`flex flex-col items-center gap-1 px-2 py-2.5 rounded-xl border text-[0.6875rem] font-bold transition-colors ${
                       form.kind === k
                         ? "bg-brand-soft border-brand text-brand"
                         : "bg-surface border-line text-muted hover:border-line-strong"
@@ -276,15 +277,12 @@ export default function Metas({ data, series, onChange, onNotify }: Props) {
 
             <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Monto objetivo (USD)">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.target || ""}
-                  onChange={(e) =>
+                <NumberInput
+                  value={form.target}
+                  onChange={(v) =>
                     setForm((f) => ({
                       ...f,
-                      target: parseFloat(e.target.value) || 0,
+                      target: v,
                     }))
                   }
                   placeholder="0.00"

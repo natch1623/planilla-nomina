@@ -229,13 +229,13 @@ function TrendTooltip({
 
   return (
     <div className="bg-surface border border-line rounded-xl shadow-modal px-3 py-2">
-      <div className="text-[11px] font-bold text-fg mb-1">
+      <div className="text-[0.6875rem] font-bold text-fg mb-1">
         {payload[0]?.payload?.etiqueta}
       </div>
       {payload.map((item) => (
         <div
           key={item.name}
-          className="flex items-center gap-2 text-[11px] text-muted"
+          className="flex items-center gap-2 text-[0.6875rem] text-muted"
         >
           <span
             className="w-2 h-2 rounded-full shrink-0"

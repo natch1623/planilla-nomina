@@ -32,6 +32,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
+  NumberInput,
   IconButton,
   Modal,
   SectionTitle,
@@ -456,7 +457,7 @@ export default function Empleados({
             )}
 
             {!canSave && (
-              <p className="flex items-center gap-2 text-[11px] text-amber">
+              <p className="flex items-center gap-2 text-[0.6875rem] text-amber">
                 <Icon name="alert" className="w-3.5 h-3.5 shrink-0" />
                 Falta{" "}
                 {!nameOk
@@ -538,7 +539,7 @@ function EmployeeCard({
   return (
     <Card
       padded={false}
-      className={`p-3.5 ${employee.active ? "" : "opacity-55"}`}
+      className={`min-w-0 p-3.5 ${employee.active ? "" : "opacity-55"}`}
     >
       <div className="flex items-center gap-3">
         <span
@@ -655,7 +656,7 @@ function FixedHoursControl({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-fg">Registrar sus horas</p>
-          <p className="text-[11px] text-muted mt-0.5">
+          <p className="text-[0.6875rem] text-muted mt-0.5">
             Se anotan entrada y salida en el registro, como a quien cobra por
             hora, para controlar que cumpla su jornada. El pago sigue siendo el
             salario fijo.
@@ -692,15 +693,12 @@ function FixedHoursControl({
             </>
           }
         >
-          <input
-            type="number"
-            min="0"
-            step="0.5"
-            value={form.requiredHours || ""}
-            onChange={(e) =>
+          <NumberInput
+            value={form.requiredHours ?? null}
+            onChange={(n) =>
               setForm((f) => ({
                 ...f,
-                requiredHours: Math.max(0, parseFloat(e.target.value) || 0),
+                requiredHours: n,
               }))
             }
             placeholder="Ej. 88"
@@ -846,15 +844,12 @@ function DatosTab({
             label="Salario por día (USD)"
             hint="Se paga esta cantidad completa por cada día trabajado, sin importar las horas."
           >
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.dailyRate || ""}
-              onChange={(e) =>
+            <NumberInput
+              value={form.dailyRate}
+              onChange={(n) =>
                 setForm((f) => ({
                   ...f,
-                  dailyRate: parseFloat(e.target.value) || 0,
+                  dailyRate: n,
                 }))
               }
               placeholder="0.00"
@@ -870,15 +865,12 @@ function DatosTab({
                 : "Se paga completo cada quincena, sin importar los días u horas registrados. Solo una ausencia lo recorta."
             }
           >
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.fixedSalary || ""}
-              onChange={(e) =>
+            <NumberInput
+              value={form.fixedSalary}
+              onChange={(n) =>
                 setForm((f) => ({
                   ...f,
-                  fixedSalary: parseFloat(e.target.value) || 0,
+                  fixedSalary: n,
                 }))
               }
               placeholder="0.00"
@@ -887,15 +879,12 @@ function DatosTab({
           </Field>
         ) : (
           <Field label="Salario por hora (USD)">
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.hourlyRate || ""}
-              onChange={(e) =>
+            <NumberInput
+              value={form.hourlyRate}
+              onChange={(n) =>
                 setForm((f) => ({
                   ...f,
-                  hourlyRate: parseFloat(e.target.value) || 0,
+                  hourlyRate: n,
                 }))
               }
               placeholder="0.00"
@@ -916,39 +905,35 @@ function DatosTab({
           </p>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Seguro social (%)">
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
+              <NumberInput
+                showZero
+                max={100}
                 value={form.socialSecurityRate}
-                onChange={(e) =>
+                onChange={(n) =>
                   setForm((f) => ({
                     ...f,
-                    socialSecurityRate: parseFloat(e.target.value) || 0,
+                    socialSecurityRate: n,
                   }))
                 }
                 className={inputNumClass}
               />
             </Field>
             <Field label="Seguro educativo (%)">
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
+              <NumberInput
+                showZero
+                max={100}
                 value={form.educationRate}
-                onChange={(e) =>
+                onChange={(n) =>
                   setForm((f) => ({
                     ...f,
-                    educationRate: parseFloat(e.target.value) || 0,
+                    educationRate: n,
                   }))
                 }
                 className={inputNumClass}
               />
             </Field>
           </div>
-          <p className="text-[11px] text-amber">
+          <p className="text-[0.6875rem] text-amber">
             Los descuentos se aplican al salario base y a los días pagados, no a
             los recargos de horas extra ni de feriado.
           </p>

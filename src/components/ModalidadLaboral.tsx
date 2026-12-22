@@ -17,6 +17,7 @@ import {
 import type { Modality, ModalityMismatch, ModalitySegment, NewModalityChange } from "../utils/modality"
 import Icon from "./Icon"
 import {
+  NumberInput,
   Badge,
   Button,
   Card,
@@ -93,7 +94,7 @@ export function ModalityHistoryPanel({
           <p className="text-xs font-bold text-fg uppercase tracking-wide">
             Historial de modalidad
           </p>
-          <p className="text-[11px] text-muted mt-0.5">
+          <p className="text-[0.6875rem] text-muted mt-0.5">
             {history.length === 0
               ? "Sin cambios registrados: la modalidad de arriba se usa en todas las quincenas abiertas."
               : "Cada día se paga con la modalidad en vigor ese día. Si el cambio cae a mitad de quincena, los seguros se reparten por días."}
@@ -129,7 +130,7 @@ export function ModalityHistoryPanel({
                   {inForce?.id === change.id && <Badge tone="brand">Vigente</Badge>}
                   {change.from > today && <Badge tone="amber">Programado</Badge>}
                 </div>
-                <div className="text-[11px] text-muted truncate">
+                <div className="text-[0.6875rem] text-muted truncate">
                   <span className="font-mono">{describeRates(change)}</span>
                   {change.note && <> · {change.note}</>}
                 </div>
@@ -188,7 +189,7 @@ export function ModalityHistoryPanel({
               ? "1 quincena cerrada no coincide con este historial"
               : `${mismatches.length} quincenas cerradas no coinciden con este historial`}
           </p>
-          <ul className="text-[11px] text-fg space-y-0.5">
+          <ul className="text-[0.6875rem] text-fg space-y-0.5">
             {mismatches.map((m) => (
               <li key={m.periodKey}>
                 {periodLabel(m.period)}: se descontaron ${fmt(m.registeredDeduction)} de
@@ -196,7 +197,7 @@ export function ModalityHistoryPanel({
               </li>
             ))}
           </ul>
-          <p className="text-[11px] text-muted">
+          <p className="text-[0.6875rem] text-muted">
             Después de guardar, recalcúlalas en Colaboradores → «Quincenas cerradas
             por revisar». Las quincenas abiertas ya se calculan con este historial.
           </p>
@@ -294,24 +295,20 @@ function ModalityChangeForm({
       {next.category === "empleado" && (
         <div className="grid grid-cols-2 gap-3">
           <Field label="Seguro social (%)">
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
+            <NumberInput
+              showZero
+              max={100}
               value={next.socialSecurityRate}
-              onChange={(e) => setNext((n) => ({ ...n, socialSecurityRate: parseFloat(e.target.value) || 0 }))}
+              onChange={(v) => setNext((n) => ({ ...n, socialSecurityRate: v }))}
               className={inputNumClass}
             />
           </Field>
           <Field label="Seguro educativo (%)">
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
+            <NumberInput
+              showZero
+              max={100}
               value={next.educationRate}
-              onChange={(e) => setNext((n) => ({ ...n, educationRate: parseFloat(e.target.value) || 0 }))}
+              onChange={(v) => setNext((n) => ({ ...n, educationRate: v }))}
               className={inputNumClass}
             />
           </Field>
@@ -337,7 +334,7 @@ function ModalityChangeForm({
       </Field>
 
       {(redundant || samePrevious || !dateOk) && (
-        <p className="flex items-center gap-2 text-[11px] text-amber">
+        <p className="flex items-center gap-2 text-[0.6875rem] text-amber">
           <Icon name="alert" className="w-3.5 h-3.5 shrink-0" />
           {!dateOk
             ? "Elige la fecha en que entra en vigor."
@@ -392,7 +389,7 @@ export function ModalityReviewCard({
       <div className="overflow-x-auto -mx-1">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+            <tr className="text-left text-[0.6875rem] uppercase tracking-wide text-muted">
               <th className="px-2 py-2 font-semibold">Quincena</th>
               <th className="px-2 py-2 font-semibold">Colaborador</th>
               <th className="px-2 py-2 font-semibold">Se cerró como</th>
@@ -445,7 +442,7 @@ export function ModalityReviewCard({
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] text-muted mt-3">
+      <p className="text-[0.6875rem] text-muted mt-3">
         Diferencia = descuento correcto − registrado. En rojo, se descontó de menos;
         en verde, de más. «≈»: la quincena tiene dos modalidades y el monto exacto
         se calcula al recalcular.

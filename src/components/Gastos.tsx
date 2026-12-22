@@ -76,7 +76,7 @@ export default function Gastos({ data, readOnly = false, onChange, onNotify }: P
             <span className="hidden sm:inline">{v.label}</span>
             {v.id === "fijos" && overdue > 0 && (
               <span
-                className="ml-0.5 px-1.5 rounded-full bg-danger text-white text-[10px]"
+                className="ml-0.5 px-1.5 rounded-full bg-danger text-white text-[0.625rem]"
                 aria-label={`${overdue} ${overdue === 1 ? "pago vencido" : "pagos vencidos"}`}
               >
                 {overdue}

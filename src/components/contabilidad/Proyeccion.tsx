@@ -268,7 +268,7 @@ export default function Proyeccion({ data, series, projected, cash }: Props) {
             </tbody>
           </table>
         </div>
-        <p className="px-4 py-3 text-[11px] text-subtle border-t border-line leading-relaxed">
+        <p className="px-4 py-3 text-[0.6875rem] text-subtle border-t border-line leading-relaxed">
           La proyección suma los compromisos ya registrados con vencimiento
           futuro, expande los movimientos recurrentes a sus fechas reales y
           completa con el promedio de los meses recientes. Ajústala registrando
@@ -311,7 +311,7 @@ function SourceRow({
           <span className="text-sm font-semibold text-fg">{title}</span>
           <Badge tone={tone}>{strength}</Badge>
         </div>
-        <p className="text-[11px] text-subtle mt-0.5">{detail}</p>
+        <p className="text-[0.6875rem] text-subtle mt-0.5">{detail}</p>
       </div>
       <span
         className={`num font-bold shrink-0 ${

@@ -38,6 +38,7 @@ import {
   Card,
   CardHeader,
   EmptyState,
+  NumberInput,
   IconButton,
   Modal,
   Field,
@@ -58,6 +59,8 @@ interface Props {
   rules: PayrollRules
   onNotify: (text: string, tone?: Tone) => void
   onChange: Dispatch<SetStateAction<AppData>>
+  /** Primeros pasos o estado de la quincena, justo bajo el título. */
+  top?: ReactNode
 }
 
 type SortKey = "net" | "hours" | "name"
@@ -71,6 +74,7 @@ export default function Dashboard({
   rules,
   onNotify,
   onChange,
+  top,
 }: Props) {
   const [sort, setSort] = useState<SortKey>("net")
   // En la fila de TOTALES los dos seguros se muestran sumados; doble clic
@@ -305,13 +309,14 @@ export default function Dashboard({
     return (
       <div className="space-y-5">
         <SectionTitle
-          title="Dashboard"
+          title="Inicio"
           subtitle={
             data.accountingEnabled
               ? "Resultado del mes y resumen de la quincena"
               : "Resumen de la quincena seleccionada"
           }
         />
+        {top}
         {estadoResultados}
         {costosResumen}
         <EmptyState
@@ -326,7 +331,7 @@ export default function Dashboard({
   return (
     <div className="space-y-5">
       <SectionTitle
-        title="Dashboard"
+        title="Inicio"
         subtitle={
           <>
             {summaries.length} colaboradores · {totals.days} días trabajados
@@ -340,11 +345,12 @@ export default function Dashboard({
         }
       />
 
+      {top}
       {estadoResultados}
       {costosResumen}
 
       {data.accountingEnabled && (
-        <div className="text-[10px] font-bold text-subtle uppercase tracking-widest pt-1">
+        <div className="text-[0.625rem] font-bold text-subtle uppercase tracking-widest pt-1">
           Planilla de la quincena
         </div>
       )}
@@ -658,7 +664,7 @@ export default function Dashboard({
                       className="flex items-center gap-2.5 text-left w-full"
                     >
                       <span
-                        className={`w-7 h-7 rounded-full shrink-0 grid place-items-center text-white text-[10px] font-bold ${
+                        className={`w-7 h-7 rounded-full shrink-0 grid place-items-center text-white text-[0.625rem] font-bold ${
                           s.employee.category === "profesional"
                             ? "bg-violet"
                             : "bg-ok"
@@ -670,7 +676,7 @@ export default function Dashboard({
                         <span className="block font-semibold text-fg truncate">
                           {s.employee.name}
                         </span>
-                        <span className="block text-[11px] text-muted truncate">
+                        <span className="block text-[0.6875rem] text-muted truncate">
                           {s.employee.position ||
                             (s.employee.category === "profesional"
                               ? "Serv. profesional"
@@ -684,7 +690,7 @@ export default function Dashboard({
                           if (total === 0) return null
                           return (
                             <span
-                              className={`block text-[11px] font-semibold ${total > 0 ? "text-ok" : "text-danger"}`}
+                              className={`block text-[0.6875rem] font-semibold ${total > 0 ? "text-ok" : "text-danger"}`}
                             >
                               {total > 0
                                 ? `Bono manual +$${fmt(total)}`
@@ -850,12 +856,11 @@ export default function Dashboard({
                 />
               </Field>
               <Field label="Monto">
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={adjustmentAmount}
-                  onChange={(e) => setAdjustmentAmount(e.target.value)}
+                <NumberInput
+                  min={0.01}
+                  showZero
+                  value={adjustmentAmount === "" ? null : Number(adjustmentAmount)}
+                  onChange={(n, empty) => setAdjustmentAmount(empty ? "" : String(n))}
                   placeholder="0.00"
                   className={inputNumClass}
                 />
@@ -966,7 +971,7 @@ function Kpi({
         emphasis ? "ring-2 ring-ok/25" : ""
       }`}
     >
-      <p className="text-[11px] text-muted uppercase tracking-wider font-semibold">
+      <p className="text-[0.6875rem] text-muted uppercase tracking-wider font-semibold">
         {label}
       </p>
       <AnimatedNumber
@@ -976,7 +981,7 @@ function Kpi({
           emphasis ? "text-3xl" : "text-2xl"
         } ${KPI_TONE[tone]}`}
       />
-      <div className="text-[11px] text-subtle mt-1">{sub}</div>
+      <div className="text-[0.6875rem] text-subtle mt-1">{sub}</div>
       {trend && trend.length >= 2 && (
         <div className="-mx-4 -mb-4 mt-2 opacity-70">
           <Sparkline values={trend} color={trendColor} height={26} />
@@ -1045,7 +1050,7 @@ function CategoryCard({
           }`}
         />
         <span
-          className={`text-[11px] font-bold uppercase tracking-wide ${KPI_TONE[tone]}`}
+          className={`text-[0.6875rem] font-bold uppercase tracking-wide ${KPI_TONE[tone]}`}
         >
           {label}
         </span>
@@ -1060,7 +1065,7 @@ function CategoryCard({
           style={{ width: `${Math.min(100, share)}%` }}
         />
       </div>
-      <div className="text-[11px] text-subtle mt-1.5">
+      <div className="text-[0.6875rem] text-subtle mt-1.5">
         {share.toFixed(1)}% del total a pagar
       </div>
     </Card>

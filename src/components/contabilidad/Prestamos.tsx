@@ -5,6 +5,7 @@ import { periodKeyForDate, periodLabel } from "../../store"
 import { installmentCount, loanStatus } from "../../utils/loans"
 import { formatDate, todayISO } from "../../utils/dates"
 import {
+  NumberInput,
   Badge,
   Button,
   Card,
@@ -263,7 +264,7 @@ export default function Prestamos({ data, onChange, onNotify }: ViewProps) {
                         : "Sin saldo"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-subtle mt-1">
+                  <div className="flex items-center justify-between text-[0.6875rem] text-subtle mt-1">
                     <span>
                       {status.currentInstallment > 0
                         ? `Se descuenta $${fmt(status.currentInstallment)} en ${periodLabel(period, true)}`
@@ -323,15 +324,12 @@ export default function Prestamos({ data, onChange, onNotify }: ViewProps) {
 
             <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Monto prestado (USD)">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.amount || ""}
-                  onChange={(e) =>
+                <NumberInput
+                  value={form.amount}
+                  onChange={(v) =>
                     setForm((f) => ({
                       ...f,
-                      amount: parseFloat(e.target.value) || 0,
+                      amount: v,
                     }))
                   }
                   placeholder="0.00"
@@ -346,15 +344,12 @@ export default function Prestamos({ data, onChange, onNotify }: ViewProps) {
                     : "Cuánto descontar en cada planilla"
                 }
               >
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.installment || ""}
-                  onChange={(e) =>
+                <NumberInput
+                  value={form.installment}
+                  onChange={(v) =>
                     setForm((f) => ({
                       ...f,
-                      installment: parseFloat(e.target.value) || 0,
+                      installment: v,
                     }))
                   }
                   placeholder="0.00"
@@ -406,7 +401,7 @@ export default function Prestamos({ data, onChange, onNotify }: ViewProps) {
                 <p className="text-sm font-semibold text-fg">
                   Descontar de la planilla
                 </p>
-                <p className="text-[11px] text-muted">
+                <p className="text-[0.6875rem] text-muted">
                   Al desactivarlo se detiene el cobro sin borrar el historial.
                 </p>
               </div>

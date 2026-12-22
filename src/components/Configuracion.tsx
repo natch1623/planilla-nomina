@@ -11,8 +11,11 @@ import {
   profileLabel,
 } from "../store"
 import { calcTotals, fmt } from "../utils/calculations"
-import { assertPayrollIntegrity, closePayroll, reopenPayroll } from "../utils/payrollClosure"
+import { assertPayrollIntegrity, reopenPayroll } from "../utils/payrollClosure"
 import { formatDate } from "../utils/dates"
+import { CerrarQuincenaDialog } from "./EstadoQuincena"
+import TraerDatos from "./TraerDatos"
+import { storageUse } from "../persistence"
 import Icon from "./Icon"
 import {
   Button,
@@ -20,10 +23,10 @@ import {
   CardHeader,
   ConfirmDialog,
   Field,
+  NumberInput,
   IconButton,
   Modal,
   SectionTitle,
-  Segmented,
   Toggle,
   inputClass,
   inputNumClass,
@@ -42,7 +45,10 @@ interface Props {
   onNotify: (text: string, tone?: Tone) => void
   /** Tarjeta de la nube; ausente cuando el build no trae credenciales. */
   cloudPanel?: React.ReactNode
-  cloud?: any /** Cloud object from useCloud for manual merge functionality */
+  /** Tarjeta de colores, letra y pantalla inicial. */
+  appearance?: React.ReactNode
+  /** Agrega lo de otra empresa y, si se pide, borra la de origen. */
+  onBring: (merged: AppData, removeId: string | null) => boolean
 }
 
 type Pending = "clear" | "close" | "reopen" | "import" | null
@@ -57,15 +63,13 @@ export default function Configuracion({
   onChange,
   onNotify,
   cloudPanel,
-  cloud,
+  appearance,
+  onBring,
 }: Props) {
   const [pending, setPending] = useState<Pending>(null)
   const [importedData, setImportedData] = useState<AppData | null>(null)
   const [pendingProfile, setPendingProfile] = useState<ProfileMeta | null>(null)
-  const [mergeDialog, setMergeDialog] = useState(false)
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string>("")
-  const [selectedPeriods, setSelectedPeriods] = useState<Set<string>>(new Set())
-  const [deleteAfterMerge, setDeleteAfterMerge] = useState(false)
+  const [bringing, setBringing] = useState(false)
 
   const { currentPeriod } = data
   const { start, end } = getPeriodDates(currentPeriod)
@@ -112,12 +116,6 @@ export default function Configuracion({
     setPending(null)
   }
 
-  function closePeriod() {
-    onChange(closePayroll(data, liveSummaries))
-    onNotify("Quincena cerrada: los montos quedaron congelados")
-    setPending(null)
-  }
-
   function reopenPeriod() {
     onChange(reopenPayroll(data))
     onNotify("Quincena reabierta; el cierre anterior se conserva en el historial", "amber")
@@ -155,7 +153,7 @@ export default function Configuracion({
                       {profileLabel(p)}
                     </div>
                     {active && (
-                      <div className="text-[11px] text-brand font-semibold">
+                      <div className="text-[0.6875rem] text-brand font-semibold">
                         En uso
                       </div>
                     )}
@@ -173,7 +171,7 @@ export default function Configuracion({
               )
             })}
           </div>
-          <p className="text-[11px] text-subtle mt-3">
+          <p className="text-[0.6875rem] text-subtle mt-3">
             Para crear otra empresa usa el selector de arriba a la izquierda.
           </p>
         </Card>
@@ -182,10 +180,10 @@ export default function Configuracion({
       {/* Empresa y apariencia */}
       <Card>
         <CardHeader
-          title="Empresa y apariencia"
+          title="Empresa"
           subtitle="El nombre aparece en los PDF y da nombre a este perfil"
         />
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div>
           <Field label="Nombre de la empresa">
             <input
               value={data.companyName}
@@ -194,48 +192,12 @@ export default function Configuracion({
               className={inputClass}
             />
           </Field>
-          <Field label="Tema de la interfaz">
-            <Segmented
-              value={data.theme}
-              onChange={(theme) => set("theme", theme)}
-              options={[
-                { value: "system" as const, label: "Sistema" },
-                { value: "light" as const, label: "Claro" },
-                { value: "dark" as const, label: "Oscuro" },
-              ]}
-            />
-          </Field>
         </div>
       </Card>
+
+      {appearance}
 
       {cloudPanel}
-
-      {/* Fusión manual */}
-      <Card>
-        <CardHeader
-          title="Fusionar empresas"
-          subtitle="Combina dos empresas: local + local, local + nube, o nube + nube"
-        />
-        <div className="space-y-2.5">
-          <DataRow
-            title="Fusionar dos empresas"
-            desc="Selecciona qué quincenas pasar y elige si conservar o eliminar la empresa de origen"
-            action={
-              <Button
-                icon="cloud"
-                onClick={() => {
-                  setMergeDialog(true)
-                  setSelectedCompanyId("")
-                  setSelectedPeriods(new Set())
-                  setDeleteAfterMerge(false)
-                }}
-              >
-                Fusionar
-              </Button>
-            }
-          />
-        </div>
-      </Card>
 
       {/* Reglas de cálculo */}
       <Card>
@@ -249,14 +211,14 @@ export default function Configuracion({
               label="Umbral de horas extra"
               hint="Horas por día antes de aplicar recargo"
             >
-              <input
-                type="number"
-                min="1"
-                max="24"
-                step="0.5"
+              <NumberInput
+                required
+                showZero
+                min={1}
+                max={24}
                 value={data.overtimeThreshold}
-                onChange={(e) =>
-                  set("overtimeThreshold", parseFloat(e.target.value) || 8)
+                onChange={(n) =>
+                  set("overtimeThreshold", n)
                 }
                 className={inputNumClass}
               />
@@ -265,14 +227,14 @@ export default function Configuracion({
               label="Jornada estándar"
               hint="Horas que se pagan en un día completo no trabajado"
             >
-              <input
-                type="number"
-                min="1"
-                max="24"
-                step="0.5"
+              <NumberInput
+                required
+                showZero
+                min={1}
+                max={24}
                 value={data.standardDayHours}
-                onChange={(e) =>
-                  set("standardDayHours", parseFloat(e.target.value) || 8)
+                onChange={(n) =>
+                  set("standardDayHours", n)
                 }
                 className={inputNumClass}
               />
@@ -281,14 +243,14 @@ export default function Configuracion({
               label="Recargo de feriado"
               hint="Multiplicador de las horas trabajadas en feriado"
             >
-              <input
-                type="number"
-                min="1"
-                max="4"
-                step="0.25"
+              <NumberInput
+                required
+                showZero
+                min={1}
+                max={4}
                 value={data.holidayRate}
-                onChange={(e) =>
-                  set("holidayRate", parseFloat(e.target.value) || 1.5)
+                onChange={(n) =>
+                  set("holidayRate", n)
                 }
                 className={inputNumClass}
               />
@@ -425,6 +387,17 @@ export default function Configuracion({
               </label>
             }
           />
+          {profiles.length > 1 && (
+            <DataRow
+              title="Traer datos de otra empresa"
+              desc="Junta aquí los colaboradores y quincenas de otra empresa de este equipo"
+              action={
+                <Button icon="copy" onClick={() => setBringing(true)}>
+                  Traer
+                </Button>
+              }
+            />
+          )}
           <DataRow
             title="Vaciar la quincena actual"
             desc={`Elimina los ${periodEntries.length} registros entre ${formatDate(start)} y ${formatDate(end)}`}
@@ -452,6 +425,8 @@ export default function Configuracion({
           <Stat label="Quincenas cerradas" value={data.closedPeriods.length} />
         </div>
 
+        <StorageMeter />
+
         <p className="mt-4 flex items-center gap-2 text-xs text-ok">
           <Icon name="checkCircle" className="w-3.5 h-3.5" />
           Autoguardado activo en este navegador
@@ -471,8 +446,8 @@ export default function Configuracion({
               contabilidad. Las demás empresas no se tocan.
               <br />
               <br />
-              Esto no se puede deshacer. Si querés conservar una copia, abrila
-              primero y exportá su respaldo JSON.
+              Esto no se puede deshacer. Si quieres conservar una copia, ábrela
+              primero y exporta su respaldo JSON.
             </>
           }
           confirmLabel="Eliminar empresa"
@@ -494,7 +469,8 @@ export default function Configuracion({
                 {periodEntries.length} registros
               </strong>{" "}
               entre {formatDate(start)} y {formatDate(end)}. Las demás quincenas
-              no se tocan. Esta acción no se puede deshacer.
+              no se tocan. Si te arrepientes, usa Deshacer antes de cerrar la
+              aplicación.
             </>
           }
           confirmLabel="Vaciar quincena"
@@ -504,24 +480,12 @@ export default function Configuracion({
       )}
 
       {pending === "close" && (
-        <ConfirmDialog
-          title="Cerrar la quincena"
-          message={
-            <>
-              Se guardará el cálculo actual de{" "}
-              <strong className="text-fg">
-                {liveSummaries.length} colaboradores
-              </strong>{" "}
-              por un neto de{" "}
-              <strong className="text-fg">${fmt(liveTotals.totalPay)}</strong>. El
-              registro pasará a solo lectura y los montos dejarán de cambiar.
-              Puedes reabrirla después.
-            </>
-          }
-          confirmLabel="Cerrar quincena"
-          tone="brand"
-          onConfirm={closePeriod}
-          onCancel={() => setPending(null)}
+        <CerrarQuincenaDialog
+          data={data}
+          liveSummaries={liveSummaries}
+          onChange={onChange}
+          onNotify={onNotify}
+          onClose={() => setPending(null)}
         />
       )}
 
@@ -623,20 +587,13 @@ export default function Configuracion({
         </Modal>
       )}
 
-      {mergeDialog && cloud && (
-        <ManualMergeDialog
-          cloud={cloud}
+      {bringing && (
+        <TraerDatos
           data={data}
-          activeProfileId={activeProfileId}
-          profiles={profiles}
-          selectedCompanyId={selectedCompanyId}
-          selectedPeriods={selectedPeriods}
-          deleteAfterMerge={deleteAfterMerge}
-          onCompanyChange={setSelectedCompanyId}
-          onPeriodsChange={setSelectedPeriods}
-          onDeleteChange={setDeleteAfterMerge}
-          onClose={() => setMergeDialog(false)}
+          sources={profiles.filter((p) => p.id !== activeProfileId)}
+          onBring={onBring}
           onNotify={onNotify}
+          onClose={() => setBringing(false)}
         />
       )}
     </div>
@@ -705,6 +662,33 @@ function DataRow({
   )
 }
 
+/** Cuánto del espacio del navegador está ocupado, antes de que se llene. */
+function StorageMeter() {
+  const used = storageUse()
+  if (used === null) return null
+  const percent = Math.min(100, Math.round(used * 100))
+  const tight = percent >= 70
+  return (
+    <div className="mt-4">
+      <div className="flex justify-between text-xs text-muted mb-1">
+        <span>Espacio usado en este equipo</span>
+        <span className="num font-bold text-fg">{percent}%</span>
+      </div>
+      <div className="h-2 rounded-full bg-sunken overflow-hidden">
+        <div
+          className={`h-full rounded-full ${tight ? "bg-amber" : "bg-brand"}`}
+          style={{ width: `${Math.max(1, percent)}%` }}
+        />
+      </div>
+      {tight && (
+        <p className="text-xs text-amber font-semibold mt-1.5">
+          Se está llenando. Descarga un respaldo y elimina de este equipo las empresas que ya no uses.
+        </p>
+      )}
+    </div>
+  )
+}
+
 interface StatProps {
   label: string
   value: number
@@ -714,217 +698,7 @@ function Stat({ label, value }: StatProps) {
   return (
     <div className="bg-raised rounded-2xl p-3 text-center">
       <div className="num text-2xl font-extrabold text-fg">{value}</div>
-      <div className="text-[11px] text-muted mt-0.5">{label}</div>
+      <div className="text-[0.6875rem] text-muted mt-0.5">{label}</div>
     </div>
-  )
-}
-
-/* --------------------------------------------------------- Fusión manual */
-
-interface ManualMergeDialogProps {
-  cloud: any
-  data: AppData
-  activeProfileId: string
-  profiles: ProfileMeta[]
-  selectedCompanyId: string
-  selectedPeriods: Set<string>
-  deleteAfterMerge: boolean
-  onCompanyChange: (id: string) => void
-  onPeriodsChange: (periods: Set<string>) => void
-  onDeleteChange: (value: boolean) => void
-  onClose: () => void
-  onNotify: (text: string, tone?: Tone) => void
-}
-
-function ManualMergeDialog({
-  cloud,
-  data,
-  activeProfileId,
-  profiles,
-  selectedCompanyId,
-  selectedPeriods,
-  deleteAfterMerge,
-  onCompanyChange,
-  onPeriodsChange,
-  onDeleteChange,
-  onClose,
-  onNotify,
-}: ManualMergeDialogProps) {
-  const [busy, setBusy] = useState(false)
-  const [sourceProfileId, setSourceProfileId] = useState("")
-
-  async function handleMerge() {
-    setBusy(true)
-    try {
-      // Si origen es local y destino es nube: usar mergeLocal
-      if (sourceProfileId && !sourceProfileId.startsWith("cloud-") && selectedCompanyId.startsWith("cloud-")) {
-        const cloudCompanyId = selectedCompanyId.replace("cloud-", "")
-        await cloud.mergeLocal(sourceProfileId, cloudCompanyId, "cloud")
-        onNotify(`Empresas fusionadas exitosamente`)
-      } else {
-        // Para otros casos de fusión local-local, aquí se podría agregar lógica adicional
-        onNotify(`Tipo de fusión aún no implementado en este contexto`, "amber")
-      }
-      onClose()
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : "No se pudo fusionar", "danger")
-      setBusy(false)
-    }
-  }
-
-  // Preparar opciones de empresas (locales + nube)
-  const localProfiles = profiles.filter((p) => p.id !== activeProfileId)
-  const cloudCompanies = cloud?.companies || []
-
-  const sourceProfile = profiles.find((p) => p.id === sourceProfileId)
-  const destCompany = selectedCompanyId.startsWith("cloud-")
-    ? cloudCompanies.find((c: any) => c.id === selectedCompanyId.replace("cloud-", ""))
-    : profiles.find((p) => p.id === selectedCompanyId)
-
-  return (
-    <Modal
-      title="Fusionar empresas"
-      subtitle="Elige la empresa de origen y la de destino"
-      onClose={busy ? () => {} : onClose}
-      width="max-w-md"
-      footer={
-        <>
-          <Button onClick={onClose} disabled={busy} className="flex-1">
-            Cancelar
-          </Button>
-          <Button
-            variant="primary"
-            className="flex-1"
-            disabled={busy || !sourceProfileId || !selectedCompanyId || sourceProfileId === selectedCompanyId}
-            onClick={handleMerge}
-          >
-            {busy ? "Fusionando…" : "Fusionar"}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4 text-sm text-muted leading-relaxed">
-        <Field label="Empresa de origen">
-          <select
-            value={sourceProfileId}
-            onChange={(e) => setSourceProfileId(e.target.value)}
-            disabled={busy}
-            className={inputClass}
-          >
-            <option value="">Selecciona de dónde traer datos...</option>
-            <optgroup label="Empresas locales">
-              {localProfiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {profileLabel(p)}
-                </option>
-              ))}
-            </optgroup>
-            {cloudCompanies.length > 0 && (
-              <optgroup label="Empresas en la nube">
-                {cloudCompanies.map((c: any) => (
-                  <option key={`cloud-${c.id}`} value={`cloud-${c.id}`}>
-                    {c.name || "Sin nombre"}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </Field>
-
-        <Field label="Empresa de destino">
-          <select
-            value={selectedCompanyId}
-            onChange={(e) => onCompanyChange(e.target.value)}
-            disabled={busy}
-            className={inputClass}
-          >
-            <option value="">Selecciona a dónde llevar datos...</option>
-            <optgroup label="Empresas locales">
-              {profiles
-                .filter((p) => p.id !== sourceProfileId)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {profileLabel(p)}
-                  </option>
-                ))}
-            </optgroup>
-            {cloudCompanies.length > 0 && (
-              <optgroup label="Empresas en la nube">
-                {cloudCompanies.map((c: any) => (
-                  <option key={`cloud-${c.id}`} value={`cloud-${c.id}`}>
-                    {c.name || "Sin nombre"}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </Field>
-
-        {sourceProfileId && data.closedPeriods.length > 0 && (
-          <div className="space-y-2">
-            <div className="text-xs font-semibold text-fg">Quincenas a pasar (opcionales)</div>
-            <div className="border border-line rounded-2xl divide-y divide-line max-h-48 overflow-y-auto">
-              {data.closedPeriods.map((period) => {
-                const isSelected = selectedPeriods.has(period.key)
-                return (
-                  <label
-                    key={period.key}
-                    className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-raised cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={(e) => {
-                        const newPeriods = new Set(selectedPeriods)
-                        if (e.target.checked) {
-                          newPeriods.add(period.key)
-                        } else {
-                          newPeriods.delete(period.key)
-                        }
-                        onPeriodsChange(newPeriods)
-                      }}
-                      disabled={busy}
-                      className="w-4 h-4"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-semibold text-fg">
-                        {MONTHS_ES[period.period.month - 1]} {period.period.year} · Q{period.period.half}
-                      </div>
-                      <div className="text-xs text-muted">
-                        {period.summaries.length} colaboradores
-                      </div>
-                    </div>
-                  </label>
-                )
-              })}
-            </div>
-            <p className="text-[11px] text-muted">
-              Si no seleccionas ninguna, se pasarán todos los colaboradores y registros abiertos.
-            </p>
-          </div>
-        )}
-
-        <div className="border border-line rounded-2xl p-3.5">
-          <label className="flex items-start gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={deleteAfterMerge}
-              onChange={(e) => onDeleteChange(e.target.checked)}
-              disabled={busy}
-              className="mt-1"
-            />
-            <span className="text-xs">
-              <strong className="text-fg">Eliminar empresa de origen</strong> después de fusionar.
-              Sin esto, la empresa se conserva con solo los datos que no se movieron.
-            </span>
-          </label>
-        </div>
-
-        <p className="text-xs text-muted">
-          Los datos de origen se agregarán a la empresa de destino. La configuración (tarifas, horarios,
-          nombre) queda la del destino.
-        </p>
-      </div>
-    </Modal>
   )
 }

@@ -117,7 +117,7 @@ export default function OrdenColaboradores({
               {i + 1}
             </span>
             <span
-              className={`w-7 h-7 rounded-full shrink-0 grid place-items-center text-white text-[10px] font-bold ${
+              className={`w-7 h-7 rounded-full shrink-0 grid place-items-center text-white text-[0.625rem] font-bold ${
                 emp.category === "profesional" ? "bg-violet" : "bg-ok"
               }`}
             >

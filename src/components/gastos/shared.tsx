@@ -103,7 +103,7 @@ export function SummaryCard({
     <Card className="p-3! sm:p-5!">
       <p className="text-xs font-semibold text-muted">{label}</p>
       <p className={`num text-lg sm:text-2xl font-extrabold mt-1 truncate ${color[tone]}`}>{value}</p>
-      <p className="hidden sm:block text-[11px] text-muted mt-0.5 truncate">{hint}</p>
+      <p className="hidden sm:block text-[0.6875rem] text-muted mt-0.5 truncate">{hint}</p>
     </Card>
   )
 }
@@ -192,7 +192,7 @@ export function AccountingSetting({
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-fg">Anotar en Contabilidad</p>
-          <p className="text-[11px] text-muted">
+          <p className="text-[0.6875rem] text-muted">
             Cada gasto nuevo se registra también en Movimientos, para que el flujo
             de caja y el estado de resultados lo incluyan. Los ya anotados no cambian.
           </p>

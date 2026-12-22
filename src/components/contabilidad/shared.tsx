@@ -116,7 +116,7 @@ export function Kpi({
   return (
     <Card className={emphasis ? TONE_RING[tone] : ""}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] text-muted uppercase tracking-wider font-semibold">
+        <p className="text-[0.6875rem] text-muted uppercase tracking-wider font-semibold">
           {label}
         </p>
         {icon && (
@@ -134,7 +134,7 @@ export function Kpi({
       </p>
       {delta != null ? (
         <p
-          className={`flex items-center gap-1 text-[11px] mt-1 font-semibold ${
+          className={`flex items-center gap-1 text-[0.6875rem] mt-1 font-semibold ${
             deltaGood ? "text-ok" : "text-danger"
           }`}
         >
@@ -147,7 +147,7 @@ export function Kpi({
           <span className="text-subtle font-normal">vs. anterior</span>
         </p>
       ) : (
-        sub && <div className="text-[11px] text-subtle mt-1">{sub}</div>
+        sub && <div className="text-[0.6875rem] text-subtle mt-1">{sub}</div>
       )}
     </Card>
   )

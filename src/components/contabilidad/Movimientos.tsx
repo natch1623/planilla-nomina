@@ -19,6 +19,7 @@ import Icon from "../Icon"
 import { AttachmentList, AttachmentPicker } from "../Adjuntos"
 import { removeAttachment } from "../../cloud/attachments"
 import {
+  NumberInput,
   Badge,
   Button,
   Card,
@@ -271,7 +272,7 @@ export default function Movimientos({ data, onChange, onNotify }: ViewProps) {
                       <td className="px-3 py-2.5 whitespace-nowrap text-fg">
                         {formatDate(t.date)}
                         {t.dueDate && t.dueDate !== t.date && (
-                          <span className="block text-[11px] text-subtle">
+                          <span className="block text-[0.6875rem] text-subtle">
                             vence {formatDate(t.dueDate)}
                           </span>
                         )}
@@ -282,20 +283,20 @@ export default function Movimientos({ data, onChange, onNotify }: ViewProps) {
                         </span>
                         <span className="flex items-center gap-1.5 flex-wrap mt-1">
                           {t.recurrence !== "ninguna" && (
-                            <span className="text-[10px] font-bold text-brand">
+                            <span className="text-[0.625rem] font-bold text-brand">
                               ↻ {RECURRENCE_LABEL[t.recurrence]}
                             </span>
                           )}
                           {t.tags.map((tag) => (
                             <span
                               key={tag}
-                              className="text-[10px] px-1.5 py-0.5 rounded bg-sunken text-muted"
+                              className="text-[0.625rem] px-1.5 py-0.5 rounded bg-sunken text-muted"
                             >
                               {tag}
                             </span>
                           ))}
                           {t.attachments.length > 0 && (
-                            <span className="text-[10px] text-muted flex items-center gap-0.5">
+                            <span className="text-[0.625rem] text-muted flex items-center gap-0.5">
                               <Icon name="paperclip" className="w-3 h-3" />
                               {t.attachments.length}
                             </span>
@@ -304,7 +305,7 @@ export default function Movimientos({ data, onChange, onNotify }: ViewProps) {
                       </td>
                       <td className="px-3 py-2.5 text-muted whitespace-nowrap">
                         {t.category}
-                        <span className="block text-[11px] text-subtle">
+                        <span className="block text-[0.6875rem] text-subtle">
                           {PAYMENT_METHOD_LABEL[t.paymentMethod]}
                         </span>
                       </td>
@@ -546,15 +547,12 @@ function MovimientoForm({
             />
           </Field>
           <Field label="Monto (USD)">
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.amount || ""}
-              onChange={(e) =>
+            <NumberInput
+              value={form.amount}
+              onChange={(v) =>
                 setForm((f) => ({
                   ...f,
-                  amount: parseFloat(e.target.value) || 0,
+                  amount: v,
                 }))
               }
               placeholder="0.00"
@@ -664,7 +662,7 @@ function MovimientoForm({
             {form.tags.map((tag) => (
               <span
                 key={tag}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-soft text-brand"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-brand-soft text-brand"
               >
                 {tag}
                 <button

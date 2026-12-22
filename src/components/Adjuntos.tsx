@@ -84,7 +84,7 @@ function AttachmentRow({
       ) : (
         <span className="text-xs text-muted truncate flex-1">{attachment.name}…</span>
       )}
-      {size && <span className="text-[11px] text-subtle shrink-0">{size}</span>}
+      {size && <span className="text-[0.6875rem] text-subtle shrink-0">{size}</span>}
       {onRemove && (
         <IconButton icon="trash" tone="danger" label={`Quitar ${attachment.name}`} onClick={onRemove} />
       )}
@@ -197,7 +197,7 @@ export function AttachmentPicker({
         >
           {busy ? "Subiendo…" : label}
         </Button>
-        <span className="text-[11px] text-muted">
+        <span className="text-[0.6875rem] text-muted">
           Foto o PDF, hasta{" "}
           {inCloud
             ? `${Math.round(MAX_CLOUD_BYTES / 1024 / 1024)} MB`

@@ -1,7 +1,8 @@
 /** Errores de persistencia: nunca se convierten en una empresa vacía. */
 export class StorageFailure extends Error {
   constructor(
-    public kind: "missing" | "corrupt" | "unavailable" | "changed" | "newer",
+    /** `rejected`: el cambio en memoria no es válido; lo guardado sigue sano. */
+    public kind: "missing" | "corrupt" | "unavailable" | "changed" | "newer" | "rejected",
     message: string,
     public key?: string,
   ) {
@@ -46,6 +47,23 @@ export function writeStored(key: string, raw: string, keepPrevious = false): voi
   } catch (err) {
     if (err instanceof StorageFailure) throw err
     throw new StorageFailure("unavailable", "No se pudo guardar en este equipo. Descarga un respaldo y libera espacio o habilita el almacenamiento.", key)
+  }
+}
+
+/** Tope habitual de localStorage por sitio en Chrome, Edge, Firefox y Safari. */
+const QUOTA_CHARS = 5 * 1024 * 1024
+
+/** Fracción ocupada (0–1), o `null` si el navegador no deja leer. */
+export function storageUse(): number | null {
+  try {
+    let chars = 0
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)!
+      chars += key.length + (localStorage.getItem(key)?.length ?? 0)
+    }
+    return chars / QUOTA_CHARS
+  } catch {
+    return null
   }
 }
 

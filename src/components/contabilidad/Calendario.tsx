@@ -148,7 +148,7 @@ export default function Calendario({ data, rules }: ViewProps) {
                     >
                       {dayNum(date)}
                     </div>
-                    <div className="text-[10px] text-muted uppercase mt-0.5">
+                    <div className="text-[0.625rem] text-muted uppercase mt-0.5">
                       {dayName(date)}
                     </div>
                   </div>
@@ -170,7 +170,7 @@ export default function Calendario({ data, rules }: ViewProps) {
                             <span className="block text-sm text-fg truncate">
                               {e.label}
                             </span>
-                            <span className="flex items-center gap-1.5 text-[11px] text-subtle">
+                            <span className="flex items-center gap-1.5 text-[0.6875rem] text-subtle">
                               {meta.label}
                               {e.projected && (
                                 <span className="text-brand">· previsto</span>
@@ -198,7 +198,7 @@ export default function Calendario({ data, rules }: ViewProps) {
                     >
                       {dayNet >= 0 ? "+" : "−"}${fmt(Math.abs(dayNet))}
                     </span>
-                    <span className="block text-[10px] text-subtle">
+                    <span className="block text-[0.625rem] text-subtle">
                       del día
                     </span>
                   </div>
@@ -206,7 +206,7 @@ export default function Calendario({ data, rules }: ViewProps) {
               )
             })}
           </ul>
-          <p className="px-4 py-3 text-[11px] text-subtle border-t border-line">
+          <p className="px-4 py-3 text-[0.6875rem] text-subtle border-t border-line">
             Hoy es {formatDate(today)}. Los movimientos marcados como previstos
             provienen de una recurrencia o de una quincena que aún no cierra.
           </p>

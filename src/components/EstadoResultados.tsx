@@ -210,7 +210,7 @@ export default function EstadoResultados({ data, rules }: Props) {
           )}
 
           {costosTerceros > 0 && (
-            <p className="flex items-start gap-1.5 text-[11px] text-subtle mt-4 pt-4 border-t border-line">
+            <p className="flex items-start gap-1.5 text-[0.6875rem] text-subtle mt-4 pt-4 border-t border-line">
               <Icon name="alert" className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               Los pagos a terceros se registran una sola vez, en Caja: evita
               anotarlos también como gasto en Movimientos para no contarlos
@@ -263,12 +263,12 @@ function Line({
         >
           {label}
         </div>
-        <div className="text-[11px] text-subtle">{hint}</div>
+        <div className="text-[0.6875rem] text-subtle">{hint}</div>
       </div>
 
       {changed && (
         <span
-          className={`hidden sm:flex items-center gap-0.5 text-[11px] font-semibold ${
+          className={`hidden sm:flex items-center gap-0.5 text-[0.6875rem] font-semibold ${
             better ? "text-ok" : "text-danger"
           }`}
           title={`Mes anterior: $${fmt(Math.abs(previous))}`}
@@ -313,7 +313,7 @@ function Breakdown({
 
   return (
     <div>
-      <div className="text-[10px] font-bold text-subtle uppercase tracking-widest mb-2">
+      <div className="text-[0.625rem] font-bold text-subtle uppercase tracking-widest mb-2">
         {title}
       </div>
       <div className="space-y-1.5">
@@ -336,7 +336,7 @@ function Breakdown({
           )
         })}
         {all.length > 6 && (
-          <div className="text-[11px] text-subtle pt-0.5">
+          <div className="text-[0.6875rem] text-subtle pt-0.5">
             y {all.length - 6} categorías más
           </div>
         )}

@@ -83,7 +83,7 @@ export default function NubePanel({
                 <div className="text-sm font-semibold text-fg">
                   {info.label}
                   {cloud.access && (
-                    <span className="ml-2 text-[11px] font-bold text-subtle">
+                    <span className="ml-2 text-[0.6875rem] font-bold text-subtle">
                       · {cloud.access.label}
                     </span>
                   )}
@@ -276,7 +276,7 @@ function Members({
                 value={m.role}
                 onChange={(e) => void changeRole(m, e.target.value)}
                 aria-label={`Rango de ${api.displayUser(m.email)}`}
-                className="bg-transparent text-[11px] font-bold text-subtle focus:outline-none cursor-pointer"
+                className="bg-transparent text-[0.6875rem] font-bold text-subtle focus:outline-none cursor-pointer"
               >
                 {roles.map((r) => (
                   <option key={r.role} value={r.role}>
@@ -285,7 +285,7 @@ function Members({
                 ))}
               </select>
             ) : (
-              <span className="text-[11px] font-bold text-subtle">{roleLabel(roles, m.role)}</span>
+              <span className="text-[0.6875rem] font-bold text-subtle">{roleLabel(roles, m.role)}</span>
             )}
             {canManage && (
               <IconButton
@@ -335,7 +335,7 @@ function Members({
         </form>
       )}
       {canManage && (
-        <p className="text-[11px] text-subtle mt-1.5">
+        <p className="text-[0.6875rem] text-subtle mt-1.5">
           {selected?.description ? `${selected.label}: ${selected.description} ` : ""}
           La persona debe tener cuenta creada en Supabase → Authentication → Users, como{" "}
           <code>usuario@planilla.local</code>.

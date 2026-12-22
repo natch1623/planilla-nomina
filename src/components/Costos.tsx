@@ -9,6 +9,7 @@ import type {
   CostTemplate,
 } from "../types"
 import { fmt } from "../utils/calculations"
+import { NO_TRIES, afterFail, readTries, waitSeconds, writeTries } from "../utils/pinGuard"
 import { hashPin, recipientOptions, removeRecipientSuggestion, saveRecipientTemplate, signedAmount } from "../utils/costs"
 import { formatDate, formatDateTime, localDay, todayISO } from "../utils/dates"
 import type { CajaPeriod, CajaPeriodKind } from "../utils/cajaPeriod"
@@ -28,6 +29,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
+  NumberInput,
   IconButton,
   Modal,
   Segmented,
@@ -284,7 +286,8 @@ export default function Costos({
       (o) => o.name.toLowerCase() === trimmed.toLowerCase(),
     )
     if (existing) {
-      if ((await hashPin(pin)) !== existing.pin) return "PIN incorrecto"
+      const problem = await checkPin(existing, pin)
+      if (problem) return problem
       startSession(existing.id)
       return null
     }
@@ -546,7 +549,7 @@ export default function Costos({
                           <span className="block text-fg truncate">
                             {c.recipientName}
                           </span>
-                          <span className="block text-[11px] text-subtle">
+                          <span className="block text-[0.6875rem] text-subtle">
                             {KIND_LABEL[c.kind]}
                           </span>
                         </td>
@@ -558,7 +561,7 @@ export default function Costos({
                             {c.concept || "—"}
                           </span>
                           {c.comment && (
-                            <span className="block text-[11px] text-subtle truncate">
+                            <span className="block text-[0.6875rem] text-subtle truncate">
                               {c.comment}
                             </span>
                           )}
@@ -629,7 +632,7 @@ export default function Costos({
                       · {s.kind === "apertura" ? "Inicio de turno" : "Cierre de turno"}
                     </span>
                   </span>
-                  <span className="block text-[11px] text-subtle">
+                  <span className="block text-[0.6875rem] text-subtle">
                     {formatDateTime(s.at)}
                   </span>
                   {s.notes && (
@@ -950,7 +953,7 @@ function ExportPeriodDialog({
                   {period?.title}
                 </p>
                 {period && period.start !== period.end && kind !== "semana" && (
-                  <p className="text-[11px] text-muted">
+                  <p className="text-[0.6875rem] text-muted">
                     {formatSpan(period.start, period.end)}
                   </p>
                 )}
@@ -1171,6 +1174,21 @@ function SaveTemplateLink({
 
 /* ------------------------------------------------------- Turno */
 
+/** `null` si el PIN es de esa encargada; si no, qué decirle. */
+async function checkPin(operator: CostOperator, pin: string): Promise<string | null> {
+  const tries = readTries()
+  const wait = waitSeconds(tries, Date.now())
+  if (wait > 0) return `Demasiados intentos. Espera ${wait} segundos`
+  if ((await hashPin(pin)) === operator.pin) {
+    writeTries(NO_TRIES)
+    return null
+  }
+  const next = afterFail(tries, Date.now())
+  writeTries(next)
+  const pause = waitSeconds(next, Date.now())
+  return pause > 0 ? `PIN incorrecto. Espera ${pause} segundos para volver a intentar` : "PIN incorrecto"
+}
+
 /**
  * Pantalla de inicio de turno: cada encargada tiene un PIN de 4 dígitos
  * propio, así que un pago queda atribuido a quien realmente lo escribió y
@@ -1354,10 +1372,10 @@ function DeleteOperatorDialog({
       return
     }
     setBusy(true)
-    const ok = (await hashPin(pin)) === operator.pin
+    const problem = await checkPin(operator, pin)
     setBusy(false)
-    if (!ok) {
-      setError("PIN incorrecto")
+    if (problem) {
+      setError(problem)
       return
     }
     onConfirm()
@@ -1523,12 +1541,10 @@ function OpenShiftDialog({
           ahora; al cerrar el turno te servirá para cuadrar las cuentas.
         </p>
         <Field label="Efectivo en caja (USD)" hint="Opcional">
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={cash}
-            onChange={(e) => setCash(e.target.value)}
+          <NumberInput
+            showZero
+            value={cash === "" ? null : Number(cash)}
+            onChange={(n, empty) => setCash(empty ? "" : String(n))}
             placeholder="0.00"
             className={inputNumClass}
             autoFocus
@@ -1620,12 +1636,10 @@ function CloseShiftDialog({
           </div>
         </dl>
         <Field label="Efectivo en caja (USD)">
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={cash}
-            onChange={(e) => setCash(e.target.value)}
+          <NumberInput
+            showZero
+            value={cash === "" ? null : Number(cash)}
+            onChange={(n, empty) => setCash(empty ? "" : String(n))}
             placeholder="0.00"
             className={inputNumClass}
             autoFocus
@@ -1788,15 +1802,12 @@ function QuickAddBar({
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Field label="Cant.">
-            <input
-              type="number"
-              min="0"
-              step="1"
-              value={quick.quantity || ""}
-              onChange={(e) =>
+            <NumberInput
+              value={quick.quantity}
+              onChange={(n) =>
                 setQuick((q) => ({
                   ...q,
-                  quantity: parseFloat(e.target.value) || 0,
+                  quantity: n,
                 }))
               }
               placeholder="1"
@@ -1804,15 +1815,12 @@ function QuickAddBar({
             />
           </Field>
           <Field label="Total (USD)">
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={quick.amount || ""}
-              onChange={(e) =>
+            <NumberInput
+              value={quick.amount}
+              onChange={(n) =>
                 setQuick((q) => ({
                   ...q,
-                  amount: parseFloat(e.target.value) || 0,
+                  amount: n,
                 }))
               }
               placeholder="0.00"
@@ -1988,15 +1996,12 @@ function CostoEditModal({
 
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Cantidad" hint="Unidades o servicios pagados">
-            <input
-              type="number"
-              min="0"
-              step="1"
-              value={form.quantity || ""}
-              onChange={(e) =>
+            <NumberInput
+              value={form.quantity}
+              onChange={(n) =>
                 setForm((f) => ({
                   ...f,
-                  quantity: parseFloat(e.target.value) || 0,
+                  quantity: n,
                 }))
               }
               placeholder="1"
@@ -2004,15 +2009,12 @@ function CostoEditModal({
             />
           </Field>
           <Field label="Total (USD)">
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.amount || ""}
-              onChange={(e) =>
+            <NumberInput
+              value={form.amount}
+              onChange={(n) =>
                 setForm((f) => ({
                   ...f,
-                  amount: parseFloat(e.target.value) || 0,
+                  amount: n,
                 }))
               }
               placeholder="0.00"

@@ -259,13 +259,13 @@ function CompareCard({
 
   return (
     <Card>
-      <p className="text-[11px] text-muted uppercase tracking-wider font-semibold">
+      <p className="text-[0.6875rem] text-muted uppercase tracking-wider font-semibold">
         {label}
       </p>
       <p className="num text-2xl font-extrabold text-fg mt-1.5">
         {current < 0 ? "−" : ""}${fmt(Math.abs(current))}
       </p>
-      <p className="text-[11px] text-subtle mt-1">
+      <p className="text-[0.6875rem] text-subtle mt-1">
         antes {previous < 0 ? "−" : ""}${fmt(Math.abs(previous))}
       </p>
       {delta != null ? (
