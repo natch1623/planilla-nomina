@@ -158,6 +158,40 @@ queda su ubicación. Así un cambio de horas no reenvía todas las fotos.
 Los enlaces a los archivos son temporales y se piden en el momento: nadie que
 no tenga acceso a la empresa puede abrirlos, aunque le pasen la dirección.
 
+## Actualizar un proyecto que ya está en uso
+
+Los cambios al servidor están en [`migrations/`](migrations), uno por archivo.
+`schema.sql` ya los incluye todos: solo hace falta para proyectos nuevos.
+
+### Validación de registros por sección (22/12/2026)
+
+[`20261222120000_validate_section_records.sql`](migrations/20261222120000_validate_section_records.sql)
+hace que la nube revise cada registro que guardan los rangos por sección
+(Asistencia, Caja) y rechace los mal formados, que antes podían impedir que
+los demás abrieran la empresa. No cambia datos ni revisiones, y no requiere
+publicar la app de nuevo.
+
+1. Descarga un respaldo de cada empresa desde la app (Configuración).
+2. En Supabase, **SQL Editor → New query**: pega el archivo completo y dale
+   **Run**. Debe terminar con "Success. No rows returned". Si da error, no
+   queda nada a medias.
+3. Comprueba que quedó activa. Esta consulta debe devolver `true`:
+
+   ```sql
+   select prosrc like '%check_time_entry%' as activa
+   from pg_proc where oid = 'public.save_company_section(uuid,text,jsonb,bigint)'::regprocedure;
+   ```
+4. Con una cuenta de Asistencia y otra de Caja, haz el siguiente cambio normal
+   del día y confirma que la nube queda en "sincronizado".
+
+Si alguien ve un mensaje como "Movimiento de caja 12: la fecha no es válida",
+su cambio sigue en su equipo: al corregir ese registro se vuelve a subir. El
+número es la posición en la lista guardada.
+
+Para deshacerla, ejecuta solo el primer bloque `create or replace function
+public.save_company_section` de `schema.sql` (el que está antes de
+`BEGIN DATA INTEGRITY MIGRATION`). Lo demás puede quedarse: no estorba.
+
 ## Cómo se comporta
 
 - Cada equipo guarda primero en su navegador y sube a la nube ~1,5 s después
