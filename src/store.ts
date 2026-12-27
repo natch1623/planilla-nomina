@@ -1118,6 +1118,8 @@ export function deleteProfile(
   // Borrar solo después de retirar la referencia del índice.
   localStorage.removeItem(dataKey(id))
   localStorage.removeItem(`planilla_previous:${dataKey(id)}`)
+  // Montos escritos a mano para el décimo (utils/decimo.ts).
+  localStorage.removeItem(`planilla_decimo_${id}`)
   return next
 }
 

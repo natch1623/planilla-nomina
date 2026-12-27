@@ -75,6 +75,7 @@ const Contabilidad = lazy(() => import("./components/Contabilidad"))
 const Costos = lazy(() => import("./components/Costos"))
 const Gastos = lazy(() => import("./components/Gastos"))
 const Configuracion = lazy(() => import("./components/Configuracion"))
+const Decimo = lazy(() => import("./components/Decimo"))
 
 type Tab =
   | "dashboard"
@@ -147,6 +148,7 @@ export default function App() {
   // Apagar el módulo estando parado en él dejaría la pestaña sin destino.
   const baseTab: Tab = !accounting && tab === "contabilidad" ? "dashboard" : tab
   const [exportMenu, setExportMenu] = useState(false)
+  const [showDecimo, setShowDecimo] = useState(false)
   const [profileMenu, setProfileMenu] = useState(false)
   // La altura de la barra superior fija (cambia con sus filas y avisos) se
   // publica como variable CSS para que los encabezados pegajosos de las tablas
@@ -965,6 +967,15 @@ export default function App() {
                         desc="Un desprendible por colaborador"
                         onClick={() => runExport("payslips")}
                       />
+                      <ExportItem
+                        icon="calendar"
+                        title="Décimo tercer mes"
+                        desc="Calcular la partida y sacar comprobantes"
+                        onClick={() => {
+                          setExportMenu(false)
+                          setShowDecimo(true)
+                        }}
+                      />
                       {accounting && (
                         <>
                           <div className="px-4 py-1.5 bg-raised">
@@ -1211,6 +1222,18 @@ export default function App() {
           ? "Los datos se guardan en este navegador y en la nube."
           : "Los datos se guardan en este navegador. Exporta un respaldo JSON con regularidad."}
       </footer>
+
+      {showDecimo && !restricted && (
+        <Suspense fallback={null}>
+          <Decimo
+            key={activeId}
+            data={data}
+            companyId={activeId}
+            onClose={() => setShowDecimo(false)}
+            onNotify={push}
+          />
+        </Suspense>
+      )}
 
       {creatingProfile && (
         <Modal
