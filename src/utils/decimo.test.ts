@@ -182,7 +182,9 @@ describe("avisos", () => {
   })
 
   it("señala un cierre pagado antes de la fecha de ingreso", () => {
-    const data = close(company({ employees: [person({ startDate: "2026-10-16" })] }), AUG)
+    // Se pagó con otra fecha en la ficha, que después se corrigió.
+    const paid = close(company({ employees: [person()] }), AUG)
+    const data = { ...paid, employees: [person({ startDate: "2026-10-16" })] }
     const row = run(data).rows[0]
     expect(row.base).toBe(300 + 1200)
     expect(row.warnings.join()).toContain("Cobró 1 quincena anterior a su fecha de ingreso")

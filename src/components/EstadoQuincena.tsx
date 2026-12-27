@@ -33,6 +33,7 @@ export function CerrarQuincenaDialog({
 }) {
   const total = calcTotals(liveSummaries).totalPay
   const { issues } = periodStatus(data, todayISO())
+  const partial = liveSummaries.filter((s) => s.employment)
   return (
     <ConfirmDialog
       title={`Cerrar ${periodLabel(data.currentPeriod)}`}
@@ -42,6 +43,15 @@ export function CerrarQuincenaDialog({
           <strong className="text-fg">{liveSummaries.length} colaboradores</strong> por un
           total de <strong className="text-fg">${fmt(total)}</strong>. El registro pasará a
           solo lectura y los montos dejarán de cambiar. Puedes reabrirla después.
+          {partial.length > 0 && (
+            <span className="block mt-3 text-xs">
+              <strong className="text-fg">Salario proporcional</strong> por ingreso o salida:{" "}
+              {shortList(
+                partial.map((s) => `${s.employee.name} (${s.employment?.days} de ${s.employment?.totalDays} días)`),
+              )}
+              .
+            </span>
+          )}
           {issues.length > 0 && (
             <span className="block mt-3 rounded-xl bg-amber-soft text-amber p-3 text-xs">
               <strong className="block mb-1">Antes de cerrar, revisa:</strong>

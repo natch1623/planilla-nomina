@@ -38,6 +38,7 @@ import type {
 import { readStored, StorageFailure, writeStored } from "./persistence"
 import { assertPayrollIntegrity } from "./utils/payrollClosure"
 import { isValidChangeDate, syncCurrentModality } from "./utils/modality"
+import { syncEmployment } from "./utils/employment"
 import { syncCurrentPay } from "./utils/salary"
 import { todayISO } from "./utils/dates"
 
@@ -166,6 +167,7 @@ function normalizeEmployee(raw: any): Employee | null {
     idNumber: str(raw.idNumber),
     position: str(raw.position),
     startDate: str(raw.startDate),
+    endDate: str(raw.endDate),
     category,
     paymentType,
     hourlyRate: Math.max(0, num(raw.hourlyRate, 0)),
@@ -194,7 +196,8 @@ function normalizeEmployee(raw: any): Employee | null {
   }
   // La ficha muestra la modalidad y el salario vigentes hoy aunque el cambio se haya
   // registrado antes de su fecha efectiva.
-  return syncCurrentPay(syncCurrentModality(employee, todayISO()), todayISO())
+  const today = todayISO()
+  return syncEmployment(syncCurrentPay(syncCurrentModality(employee, today), today), today)
 }
 
 function normalizePaymentType(value: unknown): PaymentType {

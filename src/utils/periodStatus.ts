@@ -2,12 +2,13 @@ import type { AppData, PayPeriod } from "../types"
 import { getPeriodDates, periodForDate, periodKey } from "../store"
 import { calcWorkedHours, employeesInPeriod, missingTime, recordsHours } from "./calculations"
 import { employeeAsOf } from "./salary"
+import { employedIn, worksOn } from "./employment"
 import { scheduleForDate } from "./schedule"
 
 /** Más de esto en un solo día suele ser una hora mal escrita (AM por PM). */
 export const LONG_SHIFT_HOURS = 14
 
-export type PeriodIssueKind = "sin-tarifa" | "invalido" | "incompleto" | "turno-largo" | "sin-registro" | "sin-hoy"
+export type PeriodIssueKind = "sin-tarifa" | "invalido" | "incompleto" | "turno-largo" | "sin-registro" | "sin-hoy" | "fuera-de-fechas"
 
 export interface PeriodIssue {
   kind: PeriodIssueKind
@@ -31,27 +32,27 @@ export interface PeriodStatus {
 export function periodStatus(data: AppData, today: string): PeriodStatus {
   const { start, end } = getPeriodDates(data.currentPeriod)
   const entries = data.timeEntries.filter((e) => e.date >= start && e.date <= end)
-  const people = employeesInPeriod(data.employees, entries).map((e) => employeeAsOf(e, data.currentPeriod))
+  const people = employeesInPeriod(data.employees, entries, data.currentPeriod).map((e) => employeeAsOf(e, data.currentPeriod))
   const byId = new Map(people.map((e) => [e.id, e]))
   const withEntries = new Set(entries.map((e) => e.employeeId))
   const withToday = new Set(entries.filter((e) => e.date === today).map((e) => e.employeeId))
   const first = (name: string) => name.trim().split(/\s+/).slice(0, 2).join(" ") || "Sin nombre"
 
   const found: Record<PeriodIssueKind, string[]> = {
-    "sin-tarifa": [], invalido: [], incompleto: [], "turno-largo": [], "sin-registro": [], "sin-hoy": [],
+    "sin-tarifa": [], invalido: [], incompleto: [], "turno-largo": [], "sin-registro": [], "sin-hoy": [], "fuera-de-fechas": [],
   }
 
   for (const e of people) {
     const rate = e.paymentType === "hourly" ? e.hourlyRate : e.paymentType === "daily" ? e.dailyRate : e.fixedSalary
     if (!(rate > 0)) found["sin-tarifa"].push(first(e.name))
     // Un salario fijo sin control de horas cobra completo sin anotar nada.
-    if (start <= today && e.active && !withEntries.has(e.id) && (e.paymentType !== "fixed" || e.trackHours)) {
+    if (start <= today && employedIn(e, data.currentPeriod) && !withEntries.has(e.id) && (e.paymentType !== "fixed" || e.trackHours)) {
       found["sin-registro"].push(first(e.name))
     }
     // El último día se cierra muchas veces antes de anotar esa misma jornada,
     // y después el registro ya queda en solo lectura.
     if (
-      end === today && e.active && withEntries.has(e.id) && !withToday.has(e.id) &&
+      end === today && worksOn(e, today) && employedIn(e, data.currentPeriod) && withEntries.has(e.id) && !withToday.has(e.id) &&
       (e.paymentType !== "fixed" || e.trackHours) && scheduleForDate(e, today)
     ) {
       found["sin-hoy"].push(first(e.name))
@@ -60,8 +61,10 @@ export function periodStatus(data: AppData, today: string): PeriodStatus {
 
   for (const entry of [...entries].sort((a, b) => a.date.localeCompare(b.date))) {
     const employee = byId.get(entry.employeeId)
-    if (!employee || !recordsHours(employee)) continue
+    if (!employee) continue
     const label = `${first(employee.name)} · día ${Number(entry.date.slice(8))}`
+    if (!worksOn(employee, entry.date)) found["fuera-de-fechas"].push(label)
+    if (!recordsHours(employee)) continue
     // Un feriado sin horas es un feriado no trabajado, no un olvido.
     const missing = missingTime(entry)
     if (missing) {
@@ -79,6 +82,7 @@ export function periodStatus(data: AppData, today: string): PeriodStatus {
     ["incompleto", "Falta la entrada o la salida: ese día no se paga", "registro"],
     ["turno-largo", `Turnos de más de ${LONG_SHIFT_HOURS} horas: revisa AM y PM`, "registro"],
     ["sin-registro", "Sin ningún día anotado en esta quincena", "registro"],
+    ["fuera-de-fechas", "Días anotados antes de su ingreso o después de su salida", "registro"],
     ["sin-hoy", "Falta anotar la jornada de hoy", "registro"],
   ]
   const issues = meta
@@ -99,7 +103,7 @@ export function periodToCloseToday(data: AppData, today: string): PayPeriod | nu
   const { start, end } = getPeriodDates(period)
   if (end !== today || data.closedPeriods.some((c) => c.key === periodKey(period))) return null
   const hasPay =
-    data.employees.some((e) => e.active && employeeAsOf(e, period).paymentType === "fixed") ||
+    data.employees.some((e) => employedIn(e, period) && employeeAsOf(e, period).paymentType === "fixed") ||
     data.timeEntries.some((e) => e.date >= start && e.date <= end)
   return hasPay ? period : null
 }

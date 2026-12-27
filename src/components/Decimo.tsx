@@ -21,6 +21,7 @@ const SOURCE: Record<DecimoSource, { label: string; tone: Tone }> = {
   "sin-datos": { label: "Sin datos", tone: "danger" },
   "sin-derecho": { label: "Serv. prof.", tone: "muted" },
   antes: { label: "No había ingresado", tone: "muted" },
+  despues: { label: "Ya había salido", tone: "muted" },
   futura: { label: "Por venir", tone: "muted" },
 }
 

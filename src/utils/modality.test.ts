@@ -195,9 +195,9 @@ describe("revisión de quincenas cerradas", () => {
 })
 
 describe("cambio a mitad de quincena", () => {
-  // Del 2 al 8 de enero servicios profesionales; desde el 9, contrato laboral.
+  // Del 1 al 8 de enero servicios profesionales; desde el 9, contrato laboral.
   function enero(overrides: Partial<Employee> = {}): Employee {
-    return addModalityChange(cecilia({ startDate: "2027-01-02", ...overrides }), {
+    return addModalityChange(cecilia({ startDate: "2027-01-01", ...overrides }), {
       ...defaultModality("empleado"),
       from: "2027-01-09",
       note: "",
@@ -240,7 +240,7 @@ describe("cambio a mitad de quincena", () => {
   })
 
   it("registrar el cambio hoy con fecha pasada recalcula una quincena cerrada", () => {
-    const base = normalizeData({ employees: [cecilia({ startDate: "2027-01-02" })], timeEntries: [] })
+    const base = normalizeData({ employees: [cecilia({ startDate: "2027-01-01" })], timeEntries: [] })
     const atQ1 = { ...base, currentPeriod: q1 }
     const closedData = closePayroll(atQ1, calcPeriodSummaries(atQ1.employees, [], q1, RULES))
     expect(closedData.closedPeriods[0].summaries[0].socialSecurityDeduction).toBe(0)
@@ -260,7 +260,7 @@ describe("cambio a mitad de quincena", () => {
   })
 
   it("al recalcular conserva el salario de la foto del cierre", () => {
-    const base = normalizeData({ employees: [cecilia({ startDate: "2027-01-02" })], timeEntries: [] })
+    const base = normalizeData({ employees: [cecilia({ startDate: "2027-01-01" })], timeEntries: [] })
     const atQ1 = { ...base, currentPeriod: q1 }
     const closedData = closePayroll(atQ1, calcPeriodSummaries(atQ1.employees, [], q1, RULES))
     // Después del cierre le suben el salario y se registra el cambio.

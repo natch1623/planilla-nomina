@@ -42,6 +42,7 @@ import {
 } from "../utils/dates"
 import { employeeAsOf, employeeOn } from "../utils/salary"
 import { scheduleForDate } from "../utils/schedule"
+import { employedIn, worksOn } from "../utils/employment"
 import Icon from "./Icon"
 import { AttachmentList, AttachmentPicker } from "./Adjuntos"
 import { removeAttachment } from "../cloud/attachments"
@@ -430,14 +431,14 @@ export default function RegistroDiario({
   // para que su registro no se pierda de vista ni de la planilla.
   const activeEmployees = useMemo(
     // Con el salario y la modalidad de esta quincena, no los de hoy.
-    () => employeesInPeriod(employees, periodEntries).map((e) => employeeAsOf(e, { year, month, half })),
+    () => employeesInPeriod(employees, periodEntries, { year, month, half }).map((e) => employeeAsOf(e, { year, month, half })),
     [employees, periodEntries, year, month, half],
   )
   // El llenado rápido solo crea días nuevos: no tiene sentido para quien ya
   // no trabaja aquí.
   const fillableEmployees = useMemo(
-    () => activeEmployees.filter((e) => e.active),
-    [activeEmployees],
+    () => activeEmployees.filter((e) => employedIn(e, { year, month, half })),
+    [activeEmployees, year, month, half],
   )
 
   const [view, setView] = useState<"grid" | "day" | "employee">(() =>
@@ -1029,7 +1030,7 @@ function GridView({
                         {emp.name}
                         {!emp.active && (
                           <span className="block text-[0.625rem] font-medium text-subtle">
-                            Inactivo
+                            {emp.endDate ? `Salió el ${dayNum(emp.endDate)}/${emp.endDate.slice(5, 7)}` : "Inactivo"}
                           </span>
                         )}
                       </span>
@@ -1037,7 +1038,7 @@ function GridView({
                         // Flotan sobre el nombre al pasar el mouse para no
                         // quitarle ancho a la columna.
                         <span className="absolute right-0 top-1/2 -translate-y-1/2 flex rounded-md bg-surface shadow-card opacity-0 pointer-events-none group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity">
-                          {emp.active && (
+                          {(emp.active || emp.endDate) && (
                             <button
                               onClick={() => onFillRow(emp.id)}
                               title={`Llenar la quincena de ${emp.name}`}
@@ -1070,7 +1071,7 @@ function GridView({
                     // Un día libre según el horario del colaborador se atenúa
                     // igual que el fin de semana: así un martes libre por
                     // horario especial se distingue de un martes sin registrar.
-                    const offDuty = !scheduleForDate(emp, d)
+                    const offDuty = !scheduleForDate(emp, d) || !worksOn(emp, d)
                     const bg = entry
                       ? `${CELL_BG[entry.dayType]} ${CELL_EDGE_TOP[entry.dayType]}`
                       : offDuty
@@ -1529,7 +1530,7 @@ function EmployeeView({
 
           {!readOnly && (
             <div className="flex items-center gap-2">
-              {employee.active && (
+              {(employee.active || employee.endDate) && (
                 <Button size="sm" icon="bolt" onClick={() => onFill(employee.id)}>
                   Llenado rápido
                 </Button>
@@ -1586,7 +1587,7 @@ function EmployeeView({
         <ul>
           {dates.map((date) => {
             const entry = getEntry(employee.id, date)
-            const planned = scheduleForDate(employee, date)
+            const planned = worksOn(employee, date) ? scheduleForDate(employee, date) : null
             const schedule = entry ? usesSchedule(entry.dayType) : false
             const worked = entry && schedule ? calcWorkedHours(entry) : null
             const isOver =

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { Employee, PayPeriod, PayrollAdjustment, TimeEntry } from "../types"
 import type { PayrollRules } from "./calculations"
-import { calcEmployeeSummary } from "./calculations"
+import { calcEmployeeSummary, calcPeriodSummary } from "./calculations"
 import { buildPayslipDoc } from "./exportPayslip"
 import { datesBetween } from "./dates"
 import { defaultWeeklySchedule } from "../store"
@@ -92,6 +92,21 @@ describe("comprobante de pago", () => {
     const s = calcEmployeeSummary(EMPLOYEE, [], RULES)
     const doc = buildPayslipDoc(s, period, "RYS Bioservices", [])
 
+    expect(doc.getNumberOfPages()).toBe(1)
+  })
+
+  it("cabe cuando salió a mitad de quincena y además le cambió el salario", () => {
+    const employee: Employee = {
+      ...EMPLOYEE, paymentType: "fixed", fixedSalary: 400, endDate: "2026-08-28",
+      payHistory: ["", "2026-08-20"].map((from, i) => ({
+        id: from, from, paymentType: "fixed" as const, hourlyRate: 0, dailyRate: 0,
+        fixedSalary: 300 + i * 100, note: "", recordedAt: "",
+      })),
+    }
+    const worked = fullEntries("2026-08-16", "2026-08-28")
+    const s = calcPeriodSummary(employee, worked, period, RULES, 30, 25)
+    expect(s.employment?.days).toBe(13)
+    const doc = buildPayslipDoc(s, period, "RYS Bioservices", worked, adjustments(4))
     expect(doc.getNumberOfPages()).toBe(1)
   })
 })

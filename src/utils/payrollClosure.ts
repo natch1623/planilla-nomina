@@ -43,7 +43,8 @@ export function reopenPayroll(data: AppData): AppData {
  *
  * Solo cambia la modalidad. Tarifas, salarios, reglas y asistencia salen de
  * la foto del cierre, para que corregir el seguro no arrastre de paso un
- * aumento de sueldo posterior a esa quincena.
+ * aumento de sueldo posterior a esa quincena. Tampoco cambia quién cobró ni por
+ * cuántos días.
  */
 export function recalculateClosedPeriod(data: AppData, period: PayPeriod): AppData {
   const key = periodKey(period)
@@ -57,7 +58,14 @@ export function recalculateClosedPeriod(data: AppData, period: PayPeriod): AppDa
   const source: AppData = snap
     ? { ...reopened, ...snap, employees, loans: reopened.loans, timeEntries: reopened.timeEntries, manualAdjustments: reopened.manualAdjustments }
     : { ...reopened, employees }
-  const summaries = calcPeriodSummaries(source.employees, source.timeEntries, period, rulesFrom(source), source.loans, source.manualAdjustments)
+  const paid = new Map(closed.summaries.map(s => [s.employee.id, s]))
+  const original = new Map(source.employees.map(e => [e.id, e]))
+  // Quien cobró la quincena entera la conserva entera, aunque su ficha diga que
+  // entró o salió en esas fechas.
+  const asPaid = source.employees.map(e =>
+    paid.has(e.id) && !paid.get(e.id)?.employment ? { ...e, startDate: "", endDate: getPeriodDates(period).end } : e)
+  const summaries = calcPeriodSummaries(asPaid, source.timeEntries, period, rulesFrom(source), source.loans, source.manualAdjustments)
+    .map(s => ({ ...s, employee: { ...s.employee, startDate: original.get(s.employee.id)!.startDate, endDate: original.get(s.employee.id)!.endDate } }))
   const reclosed = closePayroll(source, summaries)
   // Solo cambian los cierres y las cuotas cobradas; el resto queda como estaba.
   return { ...data, loans: reclosed.loans, closedPeriods: reclosed.closedPeriods, payrollArchives: reclosed.payrollArchives }

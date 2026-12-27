@@ -4,12 +4,14 @@ import type {
   DayType,
   Employee,
   EmployeeSummary,
+  EmploymentRange,
   Loan,
   PayrollAdjustment,
   PayPeriod,
   TimeEntry,
 } from "../types"
 import { getPeriodDates, periodKey } from "../store"
+import { employedIn, employmentIn } from "./employment"
 import { loanDeductionFor } from "./loans"
 import { modalitySegments, segmentsKey } from "./modality"
 import type { ModalitySegment } from "./modality"
@@ -254,6 +256,9 @@ function paidLeaveHours(dayType: DayType, rules: PayrollRules): number {
  *
  * `pays`, cuando el salario cambió a mitad de la quincena: cada día se paga
  * con el que regía ese día y el salario fijo se reparte por días calendario.
+ *
+ * `worked`, cuando entró o salió a mitad de la quincena: el salario fijo se
+ * paga solo por esos días calendario.
  */
 export function calcEmployeeSummary(
   employee: Employee,
@@ -263,6 +268,7 @@ export function calcEmployeeSummary(
   manualAdjustment = 0,
   segments?: ModalitySegment[],
   pays?: PaySegment[],
+  worked?: EmploymentRange,
 ): EmployeeSummary {
   const empEntries = entries.filter((e) => e.employeeId === employee.id)
 
@@ -302,8 +308,11 @@ export function calcEmployeeSummary(
     const days = paySplit.reduce((n, p) => n + p.days, 0)
     for (const p of paySplit) {
       if (p.paymentType !== "fixed") continue
+      const paid = worked
+        ? { start: p.start > worked.start ? p.start : worked.start, end: p.end < worked.end ? p.end : worked.end }
+        : p
       for (const s of split ?? [p]) {
-        addTaxable(s.start, p.fixedSalary * (overlapDays(p, s) / days))
+        addTaxable(s.start, p.fixedSalary * (overlapDays(paid, s) / days))
       }
     }
   } else if (employee.paymentType === "fixed") {
@@ -311,12 +320,12 @@ export function calcEmployeeSummary(
       // Partido por días calendario de cada tramo.
       const days = split.reduce((n, s) => n + s.days, 0)
       split.forEach((s, i) => {
-        const part = days > 0 ? employee.fixedSalary * (s.days / days) : 0
+        const part = days > 0 ? employee.fixedSalary * (overlapDays(s, worked ?? s) / days) : 0
         regularPay += part
         taxable[i] += part
       })
     } else {
-      addTaxable("", employee.fixedSalary)
+      addTaxable("", employee.fixedSalary * (worked ? worked.days / worked.totalDays : 1))
     }
   }
 
@@ -365,7 +374,10 @@ export function calcEmployeeSummary(
     } else if (isFixed && entry.dayType === "ausencia") {
       // La única entrada que le cuesta dinero a un salario fijo: sin esto,
       // "ausencia" dejaría de significar nada distinto de un día libre.
-      addTaxable(entry.date, -dayRate)
+      // Fuera de sus fechas ese día ya no estaba incluido en el salario.
+      if (!worked || (entry.date >= worked.start && entry.date <= worked.end)) {
+        addTaxable(entry.date, -dayRate)
+      }
     } else if (isFixed) {
       // Vacaciones, feriado no trabajado e incapacidad: el salario fijo ya los
       // cubre sin importar los interruptores de Configuración, que solo
@@ -470,11 +482,15 @@ export function calcPeriodSummary(
   loanDeduction = 0,
   manualAdjustment = 0,
 ): EmployeeSummary {
-  if (!employee.modalityHistory?.length && !employee.payHistory?.length) {
+  const range = employmentIn(employee, period)
+  const partial = range.days < range.totalDays
+  if (!partial && !employee.modalityHistory?.length && !employee.payHistory?.length) {
     return calcEmployeeSummary(employee, periodEntries, rules, loanDeduction, manualAdjustment)
   }
   const segments = modalitySegments(employee, period)
   const pays = paySegments(employee, period)
+  // Por hora y por día ya se paga solo lo anotado: las fechas no lo cambian.
+  const worked = partial && pays.some((p) => p.paymentType === "fixed") ? range : undefined
   const summary = calcEmployeeSummary(
     employeeAsOf(employee, period),
     periodEntries,
@@ -483,25 +499,28 @@ export function calcPeriodSummary(
     manualAdjustment,
     segments,
     pays,
+    worked,
   )
   return {
     ...summary,
+    ...(worked ? { employment: worked } : {}),
     ...(employee.modalityHistory?.length ? { modalityKey: segmentsKey(segments) } : {}),
     ...(pays.length > 1 ? { payChanges: pays } : {}),
   }
 }
 
 /**
- * Quiénes entran en una quincena: los activos y, además, los desactivados que
- * tienen algún registro en ella. Desactivar a alguien lo saca de las quincenas
+ * Quiénes entran en una quincena: quienes trabajaban aquí en esas fechas y,
+ * además, cualquiera que tenga algún registro en ella. Desactivar a alguien lo saca de las quincenas
  * nuevas, pero sus horas ya trabajadas se siguen viendo y pagando.
  */
 export function employeesInPeriod(
   employees: Employee[],
   periodEntries: TimeEntry[],
+  period: PayPeriod,
 ): Employee[] {
   const withEntries = new Set(periodEntries.map((e) => e.employeeId))
-  return employees.filter((e) => e.active || withEntries.has(e.id))
+  return employees.filter((e) => employedIn(e, period) || withEntries.has(e.id))
 }
 
 export function calcPeriodSummaries(
@@ -514,7 +533,7 @@ export function calcPeriodSummaries(
 ): EmployeeSummary[] {
   const { start, end } = getPeriodDates(period)
   const periodEntries = entries.filter((e) => e.date >= start && e.date <= end)
-  return employeesInPeriod(employees, periodEntries).map((emp) =>
+  return employeesInPeriod(employees, periodEntries, period).map((emp) =>
       // Cada quincena paga con la modalidad que regía entonces, no con la de hoy.
       calcPeriodSummary(
         emp,

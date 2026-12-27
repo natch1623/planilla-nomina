@@ -3,6 +3,7 @@ import type {
   ClosedPeriod,
   Employee,
   EmployeeSummary,
+  EmploymentRange,
   PayPeriod,
   PayrollAdjustment,
   TimeEntry,
@@ -10,6 +11,7 @@ import type {
 import { getPeriodDates, MONTHS_ES, periodFromIndex, periodIndex, periodKey } from "../store"
 import { calcEmployeeSummary, calcPeriodSummary, employeesInPeriod, rulesFrom } from "./calculations"
 import type { PayrollRules } from "./calculations"
+import { formatDate } from "./dates"
 import { modalitySegments } from "./modality"
 import { paySegments } from "./salary"
 
@@ -76,7 +78,7 @@ export function partidaForPeriod(period: PayPeriod): Partida {
  * - `antes`: aún no había ingresado
  * - `futura`: no ha empezado
  */
-export type DecimoSource = "cerrada" | "abierta" | "sin-datos" | "sin-derecho" | "antes" | "futura"
+export type DecimoSource = "cerrada" | "abierta" | "sin-datos" | "sin-derecho" | "antes" | "despues" | "futura"
 
 export interface DecimoPeriod {
   key: string
@@ -134,6 +136,7 @@ export function contractShare(
   entries: TimeEntry[],
   period: PayPeriod,
   rules: PayrollRules,
+  worked?: EmploymentRange,
 ): number {
   if (!employee.modalityHistory?.length) return employee.category === "empleado" ? 1 : 0
   const segments = modalitySegments(employee, period)
@@ -154,6 +157,7 @@ export function contractShare(
       educationRate: 0,
     })),
     pays,
+    worked,
   )
   const inContract = own.filter((e) => contract.some((s) => e.date >= s.start && e.date <= s.end))
   const extras = calcEmployeeSummary(employee, inContract, rules, 0, 0, undefined, pays)
@@ -201,7 +205,7 @@ function loadPeriod(data: AppData, period: PayPeriod, today: string): PeriodSour
     ? closed.summaries
     : start > today
       ? []
-      : employeesInPeriod(data.employees, entries).map((e) => calcPeriodSummary(e, entries, period, rules))
+      : employeesInPeriod(data.employees, entries, period).map((e) => calcPeriodSummary(e, entries, period, rules))
   return {
     period, key, start, end, closed, rules, entries,
     adjustments: source.manualAdjustments,
@@ -230,11 +234,12 @@ function employeeRow(
       // también "cobraría" las quincenas anteriores a su contratación.
       const hasEntries = src.entries.some((e) => e.employeeId === employee.id)
       if (employee.startDate && src.end < employee.startDate && !hasEntries) return result("antes")
+      if (employee.endDate && src.start > employee.endDate && !hasEntries) return result("despues")
     }
     const summary = src.summaries.get(employee.id)
     if (!summary) return result("sin-datos")
 
-    const share = contractShare(summary.employee, src.entries, src.period, src.rules)
+    const share = contractShare(summary.employee, src.entries, src.period, src.rules, summary.employment)
     if (share === 0) return result("sin-derecho")
 
     const bonus = options.includeBonuses ? bonuses(employee.id, src.key, src.adjustments) : 0
@@ -242,7 +247,7 @@ function employeeRow(
     if (summary.employee.paymentType !== "fixed") {
       if (!src.rules.paySickLeave) unpaidLeave += summary.dayCounts?.incapacidad ?? 0
       if (!src.rules.payVacations) unpaidLeave += summary.dayCounts?.vacaciones ?? 0
-    } else if (employee.startDate > src.start && employee.startDate <= src.end) {
+    } else if (!summary.employment && employee.startDate > src.start && employee.startDate <= src.end) {
       warnings.push("Ingresó a mitad de una quincena: confirma cuánto se le pagó en esa")
     }
     if (amount === 0 && summary.entriesCount === 0) return result("sin-datos")
@@ -264,6 +269,11 @@ function employeeRow(
   if (early > 0) {
     warnings.push(
       `Cobró ${plural(early, "quincena anterior", "quincenas anteriores")} a su fecha de ingreso: revisa la ficha o esos cierres`,
+    )
+  }
+  if (employee.endDate && employee.endDate < today) {
+    warnings.push(
+      `Salió el ${formatDate(employee.endDate)}: su décimo proporcional suele pagarse con la liquidación; confirma que no se le haya pagado ya`,
     )
   }
   if (!employee.startDate) warnings.push("Sin fecha de ingreso en su ficha")

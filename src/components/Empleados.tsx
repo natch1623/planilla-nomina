@@ -7,7 +7,7 @@ import type {
   PaymentType,
   WeeklySchedule,
 } from "../types"
-import { defaultWeeklySchedule } from "../store"
+import { defaultWeeklySchedule, periodForDate } from "../store"
 import { fmtHours, initials, scheduleHoursPerPeriod } from "../utils/calculations"
 import { formatDate, todayISO } from "../utils/dates"
 import {
@@ -19,6 +19,8 @@ import type { ModalityMismatch } from "../utils/modality"
 import { ModalityHistoryPanel, ModalityReviewCard } from "./ModalidadLaboral"
 import HistorialSalario, { describePay } from "./HistorialSalario"
 import { syncCurrentPay } from "../utils/salary"
+import { employmentIn, syncEmployment } from "../utils/employment"
+import SalidaColaborador from "./SalidaColaborador"
 import { positionOptions } from "../utils/positions"
 import {
   describeSchedule,
@@ -69,7 +71,7 @@ type FormTab = "datos" | "horario"
 /** La ficha muestra la modalidad y el salario vigentes hoy. */
 function syncCurrent(employee: Employee): Employee {
   const today = todayISO()
-  return syncCurrentPay(syncCurrentModality(employee, today), today)
+  return syncEmployment(syncCurrentPay(syncCurrentModality(employee, today), today), today)
 }
 
 const emptyEmployee = (): Draft => ({
@@ -77,6 +79,7 @@ const emptyEmployee = (): Draft => ({
   idNumber: "",
   position: "",
   startDate: "",
+  endDate: "",
   category: "empleado",
   paymentType: "hourly",
   hourlyRate: 0,
@@ -130,6 +133,7 @@ export default function Empleados({
   const [query, setQuery] = useState("")
   const [pendingDelete, setPendingDelete] = useState<Employee | null>(null)
   const [showHidden, setShowHidden] = useState(false)
+  const [leaving, setLeaving] = useState<Employee | null>(null)
 
   const positionSuggestions = useMemo(
     () => positionOptions(employees),
@@ -196,7 +200,8 @@ export default function Empleados({
       : form.paymentType === "fixed"
         ? form.fixedSalary > 0
         : form.hourlyRate > 0
-  const canSave = nameOk && rateOk
+  const datesOk = !form.endDate || !form.startDate || form.endDate >= form.startDate
+  const canSave = nameOk && rateOk && datesOk
 
   function handleSave() {
     if (!canSave) {
@@ -226,15 +231,37 @@ export default function Empleados({
   }
 
   function toggleActive(emp: Employee) {
-    onChange(
-      employees.map((e) => (e.id === emp.id ? { ...e, active: !e.active } : e)),
-    )
+    if (emp.active) {
+      setLeaving(emp)
+      return
+    }
+    // Volver a activarlo anula la salida: con ella seguiría inactivo.
+    onChange(employees.map((e) => (e.id === emp.id ? { ...e, active: true, endDate: "" } : e)))
     onNotify(
-      emp.active
-        ? `${emp.name} desactivado · pasa a Ocultos`
+      emp.endDate
+        ? `${emp.name} activado y sin fecha de salida. Si es un reingreso, actualiza su fecha de ingreso`
         : `${emp.name} activado`,
-      emp.active ? "amber" : "ok",
     )
+  }
+
+  function registerExit(endDate: string) {
+    if (!leaving) return
+    const updated = syncCurrent({ ...leaving, endDate })
+    onChange(employees.map((e) => (e.id === leaving.id ? updated : e)))
+    onNotify(
+      updated.active
+        ? `${leaving.name} sale el ${formatDate(endDate)}`
+        : `Salida de ${leaving.name} registrada · pasa a Ocultos`,
+      "amber",
+    )
+    setLeaving(null)
+  }
+
+  function hideLeaving() {
+    if (!leaving) return
+    onChange(employees.map((e) => (e.id === leaving.id ? { ...e, active: false, endDate: "" } : e)))
+    onNotify(`${leaving.name} desactivado · pasa a Ocultos`, "amber")
+    setLeaving(null)
   }
 
   /**
@@ -256,15 +283,7 @@ export default function Empleados({
 
   function deactivatePending() {
     if (!pendingDelete) return
-    onChange(
-      employees.map((e) =>
-        e.id === pendingDelete.id ? { ...e, active: false } : e,
-      ),
-    )
-    onNotify(
-      `${pendingDelete.name} desactivado; su historial queda intacto`,
-      "amber",
-    )
+    if (pendingDelete.active) setLeaving(pendingDelete)
     setPendingDelete(null)
   }
 
@@ -466,7 +485,13 @@ export default function Empleados({
               </div>
             )}
 
-            {!canSave && (
+            {!datesOk && (
+              <p className="flex items-center gap-2 text-[0.6875rem] text-amber">
+                <Icon name="alert" className="w-3.5 h-3.5 shrink-0" />
+                La salida no puede ser anterior al ingreso.
+              </p>
+            )}
+            {!(nameOk && rateOk) && (
               <p className="flex items-center gap-2 text-[0.6875rem] text-amber">
                 <Icon name="alert" className="w-3.5 h-3.5 shrink-0" />
                 Falta{" "}
@@ -484,6 +509,16 @@ export default function Empleados({
         </Modal>
       )}
 
+      {leaving && (
+        <SalidaColaborador
+          employee={leaving}
+          closedPeriods={closedPeriods}
+          onSave={registerExit}
+          onHide={hideLeaving}
+          onClose={() => setLeaving(null)}
+        />
+      )}
+
       {pendingDelete &&
         (pendingHistory > 0 ? (
           <ConfirmDialog
@@ -498,11 +533,12 @@ export default function Empleados({
                 borraría de forma permanente, incluidas planillas ya pagadas.
                 <br />
                 <br />
-                Desactivarlo lo saca de la nómina y de los reportes del período,
-                pero conserva todo su historial.
+                {pendingDelete.active
+                  ? "Registrar su salida lo saca de las quincenas siguientes, pero conserva todo su historial."
+                  : "Ya está oculto: no aparece en las quincenas nuevas y su historial se conserva."}
               </>
             }
-            confirmLabel="Desactivar"
+            confirmLabel={pendingDelete.active ? "Registrar salida" : "Entendido"}
             onConfirm={deactivatePending}
             onCancel={() => setPendingDelete(null)}
           />
@@ -564,6 +600,7 @@ function EmployeeCard({
               {employee.name}
             </span>
             {!employee.active && <Badge tone="muted">Inactivo</Badge>}
+            {employee.active && employee.endDate && <Badge tone="amber">Por salir</Badge>}
           </div>
           <div className="text-xs text-muted truncate">
             {employee.position || "Sin cargo"}
@@ -578,7 +615,7 @@ function EmployeeCard({
             icon={employee.active ? "eye" : "eyeOff"}
             label={
               employee.active
-                ? `Desactivar a ${employee.name}`
+                ? `Registrar salida u ocultar a ${employee.name}`
                 : `Activar a ${employee.name}`
             }
             onClick={() => onToggleActive(employee)}
@@ -627,6 +664,9 @@ function EmployeeCard({
           <span className="text-subtle">
             desde {formatDate(employee.startDate)}
           </span>
+        )}
+        {employee.endDate && (
+          <span className="text-subtle">hasta {formatDate(employee.endDate)}</span>
         )}
 
         <button
@@ -732,6 +772,15 @@ interface DatosTabProps {
   mismatches: ModalityMismatch[]
 }
 
+/** Aviso de pago proporcional cuando un salario fijo entra a mitad de quincena. */
+function firstPeriodHint(form: Draft): string | undefined {
+  if (form.paymentType !== "fixed" || !form.startDate) return undefined
+  const { days, totalDays } = employmentIn(form, periodForDate(form.startDate))
+  return days > 0 && days < totalDays
+    ? `En su primera quincena cobra ${days} de ${totalDays} días del salario fijo.`
+    : undefined
+}
+
 function DatosTab({
   form,
   setForm,
@@ -770,7 +819,7 @@ function DatosTab({
           />
         </Field>
 
-        <Field label="Fecha de ingreso">
+        <Field label="Fecha de ingreso" hint={firstPeriodHint(form)}>
           <input
             type="date"
             value={form.startDate}
@@ -780,6 +829,25 @@ function DatosTab({
             className={inputNumClass}
           />
         </Field>
+
+        {form.endDate && (
+          <Field label="Último día de trabajo" className="sm:col-span-2">
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={form.endDate}
+                onChange={(e) => {
+                  const endDate = e.target.value
+                  if (endDate) setForm((f) => ({ ...f, endDate }))
+                }}
+                className={inputNumClass}
+              />
+              <Button size="sm" onClick={() => setForm((f) => ({ ...f, endDate: "", active: true }))}>
+                Quitar salida
+              </Button>
+            </div>
+          </Field>
+        )}
 
         <Field
           label="Cargo"

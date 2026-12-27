@@ -33,7 +33,13 @@ export function findPayMismatches(employee: Employee, closedPeriods: ClosedPerio
       const summary = closed.summaries.find((s) => s.employee.id === employee.id)
       if (!summary) return []
       const now = calcPeriodSummary(
-        { ...summary.employee, payHistory: employee.payHistory },
+        {
+          ...summary.employee,
+          payHistory: employee.payHistory,
+          // Aquí solo se compara el salario: si ese cierre no se repartió por
+          // fecha de ingreso o salida, tampoco se reparte lo esperado.
+          ...(summary.employment ? {} : { startDate: "", endDate: "" }),
+        },
         closed.snapshot.timeEntries,
         closed.period,
         rulesFrom(closed.snapshot as Parameters<typeof rulesFrom>[0]),

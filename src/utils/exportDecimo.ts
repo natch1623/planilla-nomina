@@ -16,6 +16,7 @@ const NOTE: Partial<Record<DecimoRow["periods"][number]["source"], string>> = {
   "sin-datos": "sin datos",
   "sin-derecho": "servicios profesionales",
   antes: "no había ingresado",
+  despues: "ya había salido",
   futura: "por venir",
 }
 

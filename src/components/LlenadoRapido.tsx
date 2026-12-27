@@ -13,6 +13,7 @@ import {
   scheduleForDate,
   weeklyHours,
 } from "../utils/schedule"
+import { worksOn } from "../utils/employment"
 import Icon from "./Icon"
 import {
   NumberInput,
@@ -84,6 +85,7 @@ export function resolveFillTargets(
 
   for (const employee of selected) {
     for (const date of dates) {
+      if (!worksOn(employee, date)) continue
       if (useOwnSchedule) {
         const planned = scheduleForDate(employee, date)
         if (!planned) continue

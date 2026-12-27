@@ -35,6 +35,8 @@ export interface Employee {
   idNumber: string // cédula / pasaporte
   position: string // cargo
   startDate: string // fecha de ingreso, YYYY-MM-DD ('' si no se registró)
+  /** Último día de trabajo, YYYY-MM-DD. Vacío = sigue trabajando; con fecha, `active` sale de ella. */
+  endDate?: string
   category: EmployeeCategory
   paymentType: PaymentType
   hourlyRate: number // usado cuando paymentType es "hourly"
@@ -67,6 +69,14 @@ export interface Employee {
    * arriba solo reflejan lo vigente hoy.
    */
   payHistory?: PayChange[]
+}
+
+/** Los días de una quincena en que alguien trabajaba aquí, de los que tiene. */
+export interface EmploymentRange {
+  start: string
+  end: string
+  days: number
+  totalDays: number
 }
 
 /** Un salario y desde cuándo se paga. */
@@ -533,6 +543,8 @@ export interface EmployeeSummary {
   modalityKey?: string
   /** Los tramos de salario, solo si cambió a mitad de la quincena. */
   payChanges?: PaySegment[]
+  /** Solo con salario fijo que entró o salió a mitad de la quincena: qué días se le pagaron. */
+  employment?: EmploymentRange
   entriesCount: number // días con registro de cualquier tipo
   daysWorked: number // días con horas efectivas
   dayCounts: DayCounts

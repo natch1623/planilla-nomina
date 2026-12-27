@@ -313,19 +313,30 @@ function drawPayslip(
     margin: { left: M, right: M },
   })
 
+  // Sin estas líneas, el salario base no se explica con ninguna tarifa.
+  const notes: string[] = []
+  if (s.employment) {
+    const { start, end, days, totalDays } = s.employment
+    notes.push(
+      days > 0
+        ? `Salario proporcional: del ${formatDate(start)} al ${formatDate(end)}, ${days} de ${totalDays} días.`
+        : "Sin salario fijo: la quincena queda fuera de sus fechas de ingreso y salida.",
+    )
+  }
   if (s.payChanges) {
-    // Sin esta línea, el salario base no se explica con ninguna tarifa.
-    y = (doc as any).lastAutoTable.finalY + 4
-    doc.setFontSize(7)
-    doc.setTextColor(...MUTED)
     const parts = s.payChanges.map(
       (p) => `del ${formatDate(p.start)} al ${formatDate(p.end)}, $${fmt(payAmount(p))} ${PAY_UNIT[p.paymentType]}`,
     )
-    doc.text(`Cambio de salario: ${parts.join("; ")}.`, M, y, { maxWidth: W - M * 2 })
+    notes.push(`Cambio de salario: ${parts.join("; ")}.`)
   }
+  doc.setFontSize(7)
+  doc.setTextColor(...MUTED)
+  notes.forEach((note, i) =>
+    doc.text(note, M, (doc as any).lastAutoTable.finalY + 4 + i * 3.5, { maxWidth: W - M * 2 }),
+  )
 
   // Deducciones
-  y = (doc as any).lastAutoTable.finalY + (s.payChanges ? 9 : 6)
+  y = (doc as any).lastAutoTable.finalY + (notes.length > 0 ? 5.5 + notes.length * 3.5 : 6)
   const deductions: (string | number)[][] = []
   if (s.socialSecurityDeduction > 0) {
     deductions.push([
@@ -510,11 +521,14 @@ function drawPayslip(
 
   // Asistencia día por día, en el hueco que queda entre el neto y las firmas.
   if (entries) {
+    // Sin los días en que no trabajaba aquí, salvo que tengan algo anotado.
+    const own = entries.filter((e) => e.employeeId === emp.id).map((e) => e.date)
+    const worked = s.employment?.days ? s.employment : { start, end }
     const { rows, totalHours } = attendanceRows(
       entries,
       emp.id,
-      start,
-      end,
+      own.some((d) => d >= start && d < worked.start) ? start : worked.start,
+      own.some((d) => d <= end && d > worked.end) ? end : worked.end,
       emp,
       rules,
     )
