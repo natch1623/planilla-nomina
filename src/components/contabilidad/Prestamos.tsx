@@ -166,7 +166,7 @@ export default function Prestamos({ data, onChange, onNotify }: ViewProps) {
             emphasis
           />
           <Kpi
-            label={`Se descuenta en ${periodLabel(period, true)}`}
+            label={`Se descuenta en la ${periodLabel(period, true)}`}
             value={`$${fmt(totals.cuota)}`}
             tone="brand"
             icon="scale"
@@ -267,7 +267,7 @@ export default function Prestamos({ data, onChange, onNotify }: ViewProps) {
                   <div className="flex items-center justify-between text-[0.6875rem] text-subtle mt-1">
                     <span>
                       {status.currentInstallment > 0
-                        ? `Se descuenta $${fmt(status.currentInstallment)} en ${periodLabel(period, true)}`
+                        ? `Se descuenta $${fmt(status.currentInstallment)} en la ${periodLabel(period, true)}`
                         : status.settled
                           ? "Nada que descontar"
                           : "Sin descuento en esta quincena"}

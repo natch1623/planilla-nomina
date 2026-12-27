@@ -1505,10 +1505,10 @@ export function periodFromIndex(index: number): PayPeriod {
 }
 
 export function periodLabel(period: PayPeriod, short = false): string {
-  const month = short
-    ? MONTHS_ES[period.month - 1].slice(0, 3)
-    : MONTHS_ES[period.month - 1]
-  return `${month} ${period.year} · Q${period.half}`
+  const month = MONTHS_ES[period.month - 1].toLowerCase()
+  return short
+    ? `${period.half}ª quinc. ${month.slice(0, 3)} ${period.year}`
+    : `${period.half}ª quincena de ${month} ${period.year}`
 }
 
 /** Avanza o retrocede quincenas, cruzando meses y años. */

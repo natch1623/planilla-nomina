@@ -19,7 +19,7 @@ describe("enviar comprobante", () => {
   })
   it("el mensaje nombra la quincena y escapa lo que va en la dirección", () => {
     const m = payslipMessage("Ana Prueba", PERIOD, "Pan & Café")
-    expect(m.body).toBe("Hola Ana, te comparto tu comprobante de pago de Diciembre 2026 · Q2 (Pan & Café).")
+    expect(m.body).toBe("Hola Ana, te comparto tu comprobante de pago de la 2ª quincena de diciembre 2026 (Pan & Café).")
     const text = new URL(whatsappLink("50761234567", m.body)).searchParams.get("text")
     expect(text).toBe(m.body)
     const mail = new URL(mailLink("ana@ejemplo.com", m.subject, m.body))

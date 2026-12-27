@@ -42,6 +42,7 @@ import { canWrite } from "./cloud/client"
 import type { ToastAction, Tone } from "./components/ui"
 import { calcPeriodSummaries, rulesFrom } from "./utils/calculations"
 import { payrollReportData, recalculateClosedPeriod } from "./utils/payrollClosure"
+import type { ConfigSection } from "./components/Configuracion"
 import { periodLabel } from "./store"
 import { overdueBills } from "./utils/fixedExpenses"
 import { todayISO } from "./utils/dates"
@@ -145,6 +146,7 @@ export default function App() {
     setPrefsState(next)
     savePrefs(next)
   }, [])
+  const [configSection, setConfigSection] = useState<ConfigSection>("empresa")
   const [tab, setTab] = useState<Tab>(
     () => TABS.find((t) => t.id === prefs.startTab)?.id ?? "dashboard",
   )
@@ -398,6 +400,7 @@ export default function App() {
       const created = createProfile(index, name)
       setIndex(created.index)
       setData(created.data)
+      setConfigSection("empresa")
       setTab("config")
       firstRender.current = true
       setProfileMenu(false)
@@ -1142,7 +1145,7 @@ export default function App() {
           <div className="max-w-7xl mx-auto px-4 py-2.5 flex items-center gap-x-3 gap-y-2 flex-wrap">
             <Icon name="calendar" className="w-4 h-4 shrink-0 text-brand" />
             <p className="text-xs font-semibold text-brand flex-1 min-w-[10rem]">
-              Hoy termina la quincena de {periodLabel(periodDue)}.
+              Hoy termina la {periodLabel(periodDue)}.
             </p>
             <Button
               size="sm"
@@ -1167,11 +1170,11 @@ export default function App() {
             <span>
               Quincena cerrada el{" "}
               {new Date(closed.closedAt).toLocaleDateString("es-PA")}. Los
-              montos están congelados y el registro es de solo lectura.
+              montos ya no cambian y las horas no se pueden editar.
             </span>
             {!restricted && (
               <button
-                onClick={() => setTab("config")}
+                onClick={() => { setConfigSection("pagos"); setTab("config") }}
                 className="ml-auto underline underline-offset-2 hover:no-underline shrink-0"
               >
                 Reabrir
@@ -1234,6 +1237,7 @@ export default function App() {
               onOpenPeriod={(p) => {
                 // Reabrir vive en Configuración, junto al cierre de la quincena.
                 setPeriod(p)
+                setConfigSection("pagos")
                 setTab("config")
               }}
               onRecalculate={(p) => {
@@ -1314,6 +1318,8 @@ export default function App() {
               onChange={edit}
               onNotify={notify}
               onBring={bringInto}
+              section={configSection}
+              onSection={setConfigSection}
               appearance={appearance}
               cloudPanel={
                 cloud.available ? (
@@ -1334,7 +1340,7 @@ export default function App() {
         )}
         {cloud.link
           ? "Los datos se guardan en este navegador y en la nube."
-          : "Los datos se guardan en este navegador. Exporta un respaldo JSON con regularidad."}
+          : "Los datos se guardan en este navegador. Descarga una copia de vez en cuando."}
       </footer>
 
       {closingToday && canCloseToday && periodDue && periodKey(periodDue) === key && (
@@ -1508,7 +1514,8 @@ function PeriodNav({
           {period.year}
         </span>
         <span className="text-[0.625rem] font-bold px-1.5 py-0.5 rounded bg-brand text-brand-fg">
-          Q{period.half}
+          {period.half}ª<span className="hidden sm:inline"> quincena</span>
+          <span className="sr-only sm:hidden"> quincena</span>
         </span>
         <Icon name="chevronDown" className="w-3 h-3 text-nav-muted" />
       </button>

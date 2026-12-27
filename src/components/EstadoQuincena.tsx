@@ -36,7 +36,7 @@ export function CerrarQuincenaDialog({
   const partial = liveSummaries.filter((s) => s.employment)
   return (
     <ConfirmDialog
-      title={`Cerrar ${periodLabel(data.currentPeriod)}`}
+      title={`Cerrar la ${periodLabel(data.currentPeriod)}`}
       message={
         <>
           Se guardará el cálculo actual de{" "}

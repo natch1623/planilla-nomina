@@ -446,7 +446,7 @@ export default function Dashboard({
       <Card>
         <CardHeader
           title="Composición del costo"
-          subtitle={`Devengado $${fmt(earned)}`}
+          subtitle={`Total ganado por el equipo: $${fmt(earned)}`}
         />
         <div className="flex h-3 rounded-full overflow-hidden bg-sunken">
           <Segment

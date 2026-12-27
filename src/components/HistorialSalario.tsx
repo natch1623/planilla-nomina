@@ -170,7 +170,7 @@ export default function HistorialSalario({
           </ul>
           <p className="text-[0.6875rem] text-muted">
             En total, {owed >= 0 ? "se le pagó de menos" : "se le pagó de más"} ${fmt(Math.abs(owed))} antes de
-            descuentos. Los cierres no cambian solos: puedes reabrirlos en Configuración o arreglar la diferencia
+            descuentos. Los cierres no cambian solos: puedes reabrirlos en Configuración → Pagos o arreglar la diferencia
             en una quincena abierta con un ajuste manual.
           </p>
         </div>

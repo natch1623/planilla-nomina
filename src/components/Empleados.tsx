@@ -19,8 +19,9 @@ import {
 import type { ModalityMismatch } from "../utils/modality"
 import { ModalityHistoryPanel, ModalityReviewCard } from "./ModalidadLaboral"
 import HistorialSalario, { describePay } from "./HistorialSalario"
-import { syncCurrentPay } from "../utils/salary"
+import { payAmount, samePay, syncCurrentPay } from "../utils/salary"
 import { employmentIn, syncEmployment } from "../utils/employment"
+import CambioTarifa from "./CambioTarifa"
 import SalidaColaborador from "./SalidaColaborador"
 import SaldoVacaciones from "./SaldoVacaciones"
 import { firstRecordedDay, fmtVacation, vacationStatus } from "../utils/vacations"
@@ -143,6 +144,7 @@ export default function Empleados({
   const [query, setQuery] = useState("")
   const [pendingDelete, setPendingDelete] = useState<Employee | null>(null)
   const [showHidden, setShowHidden] = useState(false)
+  const [payChange, setPayChange] = useState<Employee | null>(null)
   const [leaving, setLeaving] = useState<Employee | null>(null)
 
   // En la tarjeta solo si se puede calcular: quien falta por configurar se ve en su ficha.
@@ -233,15 +235,11 @@ export default function Empleados({
       return
     }
     if (editing) {
-      onChange(
-        employees.map((e) =>
-          e.id === editing.id
-            ? // El id siempre el original: el borrador no debe poder cambiarlo.
-              syncCurrent({ ...e, ...form, id: e.id })
-            : e,
-        ),
-      )
-      onNotify("Colaborador actualizado")
+      // El id siempre el original: el borrador no debe poder cambiarlo.
+      const updated = { ...editing, ...form, id: editing.id }
+      if (needsPayDate(editing, updated)) setPayChange(updated)
+      else saveEdited(updated)
+      return
     } else {
       onChange([
         ...employees,
@@ -249,6 +247,22 @@ export default function Empleados({
       ])
       onNotify("Colaborador agregado")
     }
+    setShowForm(false)
+  }
+
+  /** Un salario nuevo sin fecha recalcularía también lo ya trabajado. */
+  function needsPayDate(before: Employee, after: Employee): boolean {
+    return (
+      !after.payHistory?.length && !before.payHistory?.length &&
+      payAmount(before) > 0 && !samePay(before, after) &&
+      ((history.get(before.id) ?? 0) > 0 || before.paymentType === "fixed")
+    )
+  }
+
+  function saveEdited(updated: Employee) {
+    onChange(employees.map((e) => (e.id === updated.id ? syncCurrent({ ...e, ...updated }) : e)))
+    onNotify("Colaborador actualizado")
+    setPayChange(null)
     setShowForm(false)
   }
 
@@ -448,7 +462,16 @@ export default function Empleados({
         </section>
       )}
 
-      {showForm && (
+      {payChange && editing && (
+        <CambioTarifa
+          before={editing}
+          after={payChange}
+          onSave={saveEdited}
+          onCancel={() => setPayChange(null)}
+        />
+      )}
+
+      {showForm && !payChange && (
         <Modal
           title={editing ? "Editar colaborador" : "Nuevo colaborador"}
           subtitle={
@@ -1052,8 +1075,7 @@ function DatosTab({
             )}
             {isEditing && (
               <p className="sm:col-span-2 text-[0.6875rem] text-muted">
-                Cambiar el salario aquí afecta a todas las quincenas abiertas. Si es un aumento o una reducción
-                desde cierta fecha, regístralo en el historial de salario de abajo.
+                Si cambias el salario, al guardar te preguntamos desde qué fecha.
               </p>
             )}
           </>

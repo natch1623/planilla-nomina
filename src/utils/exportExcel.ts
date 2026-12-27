@@ -143,7 +143,7 @@ export function buildPayrollWorkbook(
   /** Porcentajes de la empresa; sin ellos se omite la hoja de costo patronal. */
   employer?: EmployerRates,
 ): XLSX.WorkBook {
-  const periodLabel = `${MONTHS_ES[period.month - 1]} ${period.year} - Q${period.half}`
+  const periodLabel = `${period.half}ª quincena de ${MONTHS_ES[period.month - 1].toLowerCase()} ${period.year}`
   const totals = calcTotals(summaries)
 
   const rows: Record<string, string | number>[] = summaries.map((s) =>

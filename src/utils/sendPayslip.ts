@@ -31,7 +31,7 @@ export function payslipMessage(name: string, period: PayPeriod, companyName: str
   const company = companyName.trim()
   return {
     subject: `Comprobante de pago · ${label}`,
-    body: `Hola${first ? ` ${first}` : ""}, te comparto tu comprobante de pago de ${label}${company ? ` (${company})` : ""}.`,
+    body: `Hola${first ? ` ${first}` : ""}, te comparto tu comprobante de pago de la ${label}${company ? ` (${company})` : ""}.`,
   }
 }
 

@@ -4,7 +4,7 @@ import {
   calcTotals,
   type PayrollRules,
 } from "./calculations"
-import { getPeriodDates, periodKey, shiftPeriod } from "../store"
+import { getPeriodDates, periodKey, periodLabel, shiftPeriod } from "../store"
 import { todayISO } from "./dates"
 import {
   addMonths,
@@ -522,7 +522,7 @@ export function buildCalendar(
       id: `nom-${key}`,
       date: end,
       kind: "nomina",
-      label: `Nómina ${key.slice(0, 7)} · Q${p.half}${
+      label: `Nómina, ${periodLabel(p, true)}${
         closed ? " (cerrada)" : ""
       }`,
       amount,

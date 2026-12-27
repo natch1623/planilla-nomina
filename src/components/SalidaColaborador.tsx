@@ -71,7 +71,7 @@ export default function SalidaColaborador({
           <p className="text-xs text-muted leading-relaxed">
             {isFixed ? (
               <>
-                En la quincena de {periodLabel(period)} cobrará{" "}
+                En la {periodLabel(period)} cobrará{" "}
                 <strong className="text-fg">
                   {range.days} de {range.totalDays} días
                 </strong>{" "}

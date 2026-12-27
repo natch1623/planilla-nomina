@@ -110,8 +110,8 @@ export default function EstadoResultados({ data, rules }: Props) {
             value={basis}
             onChange={(v) => setBasis(v as Basis)}
             options={[
-              { value: "devengado", label: "Devengado" },
-              { value: "caja", label: "Caja" },
+              { value: "devengado", label: "Todo" },
+              { value: "caja", label: "Ya pagado" },
             ]}
             size="sm"
           />
@@ -129,7 +129,7 @@ export default function EstadoResultados({ data, rules }: Props) {
             <Line
               label="Ingresos"
               hint={
-                accrued ? "Todo lo facturado del mes" : "Solo lo ya cobrado"
+                accrued ? "Todo lo facturado, cobrado o no" : "Solo lo ya cobrado"
               }
               amount={ingresos}
               previous={ingresosPrev}
@@ -148,7 +148,7 @@ export default function EstadoResultados({ data, rules }: Props) {
               label="Gastos operativos"
               hint={
                 accrued
-                  ? "Todo lo devengado del mes"
+                  ? "Todo lo del mes, pagado o no"
                   : "Solo lo efectivamente pagado"
               }
               amount={-gastosOperativos}

@@ -2,12 +2,12 @@ import { useMemo, useState } from "react"
 import type { AppData, EmployeeSummary } from "../types"
 import type { ProfileMeta } from "../store"
 import {
-  MONTHS_ES,
   exportJSON,
   getPeriodDates,
   importJSON,
   mergeAppData,
   periodKey,
+  periodLabel,
   profileLabel,
 } from "../store"
 import { calcTotals, fmt } from "../utils/calculations"
@@ -52,7 +52,18 @@ interface Props {
   appearance?: React.ReactNode
   /** Agrega lo de otra empresa y, si se pide, borra la de origen. */
   onBring: (merged: AppData, removeId: string | null) => boolean
+  section: ConfigSection
+  onSection: (section: ConfigSection) => void
 }
+
+export type ConfigSection = "empresa" | "pagos" | "comprobantes" | "respaldo"
+
+const CONFIG_SECTIONS: { value: ConfigSection; label: string }[] = [
+  { value: "empresa", label: "Empresa" },
+  { value: "pagos", label: "Pagos" },
+  { value: "comprobantes", label: "Comprobantes" },
+  { value: "respaldo", label: "Respaldo" },
+]
 
 type Pending = "clear" | "close" | "reopen" | "import" | null
 
@@ -68,6 +79,8 @@ export default function Configuracion({
   cloudPanel,
   appearance,
   onBring,
+  section,
+  onSection,
 }: Props) {
   const [pending, setPending] = useState<Pending>(null)
   const [importedData, setImportedData] = useState<AppData | null>(null)
@@ -129,9 +142,45 @@ export default function Configuracion({
     <div className="space-y-5 max-w-3xl">
       <SectionTitle
         title="Configuración"
-        subtitle="Perfiles, reglas de cálculo, cierre de quincena y respaldo"
+        subtitle="Elige qué quieres ajustar"
       />
 
+      <div className="flex bg-sunken rounded-xl p-0.5 gap-0.5" role="group" aria-label="Partes de Configuración">
+        {CONFIG_SECTIONS.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            onClick={() => onSection(o.value)}
+            aria-pressed={section === o.value}
+            className={`flex-auto rounded-[10px] px-2 py-2.5 text-xs sm:text-sm font-semibold transition-colors ${
+              section === o.value ? "bg-surface text-fg shadow-card" : "text-muted hover:text-fg"
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+
+      {section === "empresa" && (
+        <>
+      {/* Empresa y apariencia */}
+      <Card>
+        <CardHeader
+          title="Empresa"
+          subtitle="El nombre aparece en los PDF y en el menú de empresas"
+        />
+        <div>
+          <Field label="Nombre de la empresa">
+            <input
+              value={data.companyName}
+              onChange={(e) => set("companyName", e.target.value)}
+              placeholder="Ej. ACME, S.A."
+              className={inputClass}
+            />
+          </Field>
+        </div>
+      </Card>
+      {cloudPanel}
       {/* Perfiles */}
       {profiles.length > 1 && (
         <Card>
@@ -179,36 +228,81 @@ export default function Configuracion({
           </p>
         </Card>
       )}
-
-      {/* Empresa y apariencia */}
       <Card>
-        <CardHeader
-          title="Empresa"
-          subtitle="El nombre aparece en los PDF y da nombre a este perfil"
-        />
-        <div>
-          <Field label="Nombre de la empresa">
-            <input
-              value={data.companyName}
-              onChange={(e) => set("companyName", e.target.value)}
-              placeholder="Ej. ACME, S.A."
-              className={inputClass}
-            />
-          </Field>
+        <CardHeader title="Secciones de la app" />
+        <div className="border border-line rounded-2xl divide-y divide-line">
+          <SettingRow
+            title="Contabilidad"
+            desc={
+              data.accountingEnabled
+                ? "Apágalo para dejar la aplicación solo en nómina: colaboradores, registro diario y planilla. Tus movimientos no se borran."
+                : `Apagado. Los ${data.transactions.length} movimientos registrados siguen guardados y vuelven a aparecer al encenderlo.`
+            }
+            checked={data.accountingEnabled}
+            onChange={(v) => set("accountingEnabled", v)}
+          />
         </div>
       </Card>
-
-      <ComprobanteConfig
-        key={activeProfileId}
-        data={data}
-        onChange={(v) => set("payslip", v)}
-        onNotify={onNotify}
-      />
-
       {appearance}
+        </>
+      )}
 
-      {cloudPanel}
-
+      {section === "pagos" && (
+        <>
+      {/* Cierre de quincena */}
+      <Card>
+        <CardHeader
+          title="Cierre de quincena"
+          subtitle={`${periodLabel(currentPeriod)}: del ${formatDate(start)} al ${formatDate(end)}`}
+        />
+        {closed ? (
+          <div className="flex items-start gap-3 bg-amber-soft rounded-2xl p-4">
+            <span className="text-amber mt-0.5">
+              <Icon name="lock" className="w-5 h-5" />
+            </span>
+            <div className="flex-1">
+              <p className="text-sm font-bold text-fg">Quincena cerrada</p>
+              <p className="text-xs text-muted mt-0.5">
+                Cerrada el {new Date(closed.closedAt).toLocaleString("es-PA")}{" "}
+                con {closed.summaries.length} colaboradores y un total de $
+                {fmt(calcTotals(closed.summaries).totalPay)}. Editar tarifas o
+                registros ya no cambia estos montos.
+              </p>
+              <Button
+                className="mt-3"
+                icon="unlock"
+                onClick={() => setPending("reopen")}
+              >
+                Reabrir quincena
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-start gap-3 bg-raised rounded-2xl p-4">
+            <span className="text-brand mt-0.5">
+              <Icon name="checkCircle" className="w-5 h-5" />
+            </span>
+            <div className="flex-1">
+              <p className="text-sm font-bold text-fg">Quincena abierta</p>
+              <p className="text-xs text-muted mt-0.5">
+                Al cerrarla se guarda una copia del cálculo actual (
+                {liveSummaries.length} colaboradores, total $
+                {fmt(liveTotals.totalPay)}) y el registro pasa a solo lectura. Así un
+                cambio de tarifa no altera lo que ya pagaste.
+              </p>
+              <Button
+                variant="primary"
+                className="mt-3"
+                icon="lock"
+                disabled={liveSummaries.length === 0}
+                onClick={() => setPending("close")}
+              >
+                Cerrar quincena
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
       {/* Reglas de cálculo */}
       <Card>
         <CardHeader
@@ -218,8 +312,8 @@ export default function Configuracion({
         <div className="space-y-4">
           <div className="grid sm:grid-cols-3 gap-4">
             <Field
-              label="Umbral de horas extra"
-              hint="Horas por día antes de aplicar recargo"
+              label="Horas extra después de"
+              hint="Horas de trabajo en un día"
             >
               <NumberInput
                 required
@@ -234,8 +328,8 @@ export default function Configuracion({
               />
             </Field>
             <Field
-              label="Jornada estándar"
-              hint="Horas que se pagan en un día completo no trabajado"
+              label="Horas de un día completo"
+              hint="Las que se pagan en vacaciones o feriado sin trabajar"
             >
               <NumberInput
                 required
@@ -250,8 +344,8 @@ export default function Configuracion({
               />
             </Field>
             <Field
-              label="Recargo de feriado"
-              hint={data.overtimeMode === "legal" ? "Solo servicios profesionales: a los empleados se les paga ×2.5 por ley" : "Multiplicador de las horas trabajadas en feriado"}
+              label="Pago por feriado trabajado"
+              hint={data.overtimeMode === "legal" ? "Solo servicios profesionales; a los empleados, ×2.5 por ley" : "Por cuánto se multiplica la hora: 1.5 es 50% más"}
             >
               <NumberInput
                 required
@@ -276,102 +370,47 @@ export default function Configuracion({
             />
             <SettingRow
               title="Pagar feriados no trabajados"
-              desc="Un feriado sin horas registradas paga la jornada estándar"
+              desc="Si nadie trabajó, se paga igual como un día completo"
               checked={data.payHolidays}
               onChange={(v) => set("payHolidays", v)}
             />
             <SettingRow
-              title="El patrono paga la incapacidad"
+              title="La empresa paga la incapacidad"
               desc="En Panamá la incapacidad suele cubrirla la CSS, no la empresa"
               checked={data.paySickLeave}
               onChange={(v) => set("paySickLeave", v)}
             />
           </div>
-
-          <div className="border border-line rounded-2xl divide-y divide-line">
-            <SettingRow
-              title="Módulo de contabilidad"
-              desc={
-                data.accountingEnabled
-                  ? "Apágalo para dejar la aplicación solo en nómina: colaboradores, registro diario y planilla. Tus movimientos no se borran."
-                  : `Apagado. Los ${data.transactions.length} movimientos registrados siguen guardados y vuelven a aparecer al encenderlo.`
-              }
-              checked={data.accountingEnabled}
-              onChange={(v) => set("accountingEnabled", v)}
-            />
-          </div>
         </div>
       </Card>
-
       <HorasExtraConfig data={data} onChange={(v) => set("overtimeMode", v)} />
 
       <AjustesPatronales value={data.employerCosts} onChange={(v) => set("employerCosts", v)} />
+        </>
+      )}
 
-      {/* Cierre de quincena */}
-      <Card>
-        <CardHeader
-          title="Cierre de quincena"
-          subtitle={`${MONTHS_ES[currentPeriod.month - 1]} ${currentPeriod.year} · Q${currentPeriod.half} — ${formatDate(start)} a ${formatDate(end)}`}
-        />
-        {closed ? (
-          <div className="flex items-start gap-3 bg-amber-soft rounded-2xl p-4">
-            <span className="text-amber mt-0.5">
-              <Icon name="lock" className="w-5 h-5" />
-            </span>
-            <div className="flex-1">
-              <p className="text-sm font-bold text-fg">Quincena cerrada</p>
-              <p className="text-xs text-muted mt-0.5">
-                Congelada el {new Date(closed.closedAt).toLocaleString("es-PA")}{" "}
-                con {closed.summaries.length} colaboradores y un neto de $
-                {fmt(calcTotals(closed.summaries).totalPay)}. Editar tarifas o
-                registros ya no cambia estos montos.
-              </p>
-              <Button
-                className="mt-3"
-                icon="unlock"
-                onClick={() => setPending("reopen")}
-              >
-                Reabrir quincena
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-start gap-3 bg-raised rounded-2xl p-4">
-            <span className="text-brand mt-0.5">
-              <Icon name="checkCircle" className="w-5 h-5" />
-            </span>
-            <div className="flex-1">
-              <p className="text-sm font-bold text-fg">Quincena abierta</p>
-              <p className="text-xs text-muted mt-0.5">
-                Al cerrarla se guarda una copia del cálculo actual (
-                {liveSummaries.length} colaboradores, neto $
-                {fmt(liveTotals.totalPay)}) y el registro pasa a solo lectura. Es lo
-                que evita que un cambio de tarifa reescriba una planilla ya
-                pagada.
-              </p>
-              <Button
-                variant="primary"
-                className="mt-3"
-                icon="lock"
-                disabled={liveSummaries.length === 0}
-                onClick={() => setPending("close")}
-              >
-                Cerrar quincena
-              </Button>
-            </div>
-          </div>
-        )}
-      </Card>
+      {section === "comprobantes" && (
+        <>
+      <ComprobanteConfig
+        key={activeProfileId}
+        data={data}
+        onChange={(v) => set("payslip", v)}
+        onNotify={onNotify}
+      />
+        </>
+      )}
 
+      {section === "respaldo" && (
+        <>
       {/* Datos */}
       <Card>
         <CardHeader
           title="Respaldo y datos"
-          subtitle="Todo vive en este navegador: si borras sus datos, se pierde la planilla"
+          subtitle="Una copia en un archivo por si pierdes o cambias de equipo"
         />
         <div className="space-y-2.5">
           <DataRow
-            title="Exportar respaldo JSON"
+            title="Descargar una copia"
             desc="Descarga colaboradores, registros y configuración"
             action={
               <Button
@@ -386,8 +425,8 @@ export default function Configuracion({
             }
           />
           <DataRow
-            title="Importar respaldo"
-            desc="Fusiona el archivo con los datos actuales, o reemplázalos por completo"
+            title="Cargar una copia"
+            desc="Junta el archivo con lo que ya tienes o reemplaza todo"
             action={
               <label className="inline-flex items-center gap-2 px-3.5 py-2 bg-brand text-brand-fg rounded-xl text-sm font-semibold hover:bg-brand-hover cursor-pointer">
                 <Icon name="upload" />
@@ -446,6 +485,8 @@ export default function Configuracion({
           Autoguardado activo en este navegador
         </p>
       </Card>
+        </>
+      )}
 
       {pendingProfile && (
         <ConfirmDialog
@@ -461,7 +502,7 @@ export default function Configuracion({
               <br />
               <br />
               Esto no se puede deshacer. Si quieres conservar una copia, ábrela
-              primero y exporta su respaldo JSON.
+              primero y descarga su copia en Respaldo.
             </>
           }
           confirmLabel="Eliminar empresa"
