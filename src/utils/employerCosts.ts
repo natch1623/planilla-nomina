@@ -1,6 +1,6 @@
 import type { AppData, EmployeeSummary, EmployerCosts, PayPeriod } from "../types"
 import { getPeriodDates, periodKey } from "../store"
-import { calcPeriodSummaries, rulesFrom } from "./calculations"
+import { calcPeriodSummaries, insurablePay, rulesFrom } from "./calculations"
 
 /**
  * Lo que la empresa paga por encima del salario: seguro social, seguro
@@ -55,7 +55,7 @@ export function insuredBase(s: EmployeeSummary): number {
   if (!(s.socialSecurityDeduction > 0)) return 0
   const segmentRates = (s.modalityKey ?? "").split("|").map((part) => Number(part.split(":")[2]) || 0)
   const rate = s.employee.socialSecurityRate || Math.max(0, ...segmentRates)
-  return rate > 0 ? Math.min(s.regularPay, s.socialSecurityDeduction / (rate / 100)) : 0
+  return rate > 0 ? Math.min(insurablePay(s), s.socialSecurityDeduction / (rate / 100)) : 0
 }
 
 export interface EmployerCost {

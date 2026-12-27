@@ -3,6 +3,8 @@ import autoTable from "jspdf-autotable"
 import type {
   EmployeeSummary,
   PayPeriod,
+  PayslipConfig,
+  PayslipPart,
   PayrollAdjustment,
   TimeEntry,
 } from "../types"
@@ -18,6 +20,10 @@ import type { PayrollRules } from "./calculations"
 import { attendanceRows } from "./attendance"
 import { formatDate } from "./dates"
 import { PAY_UNIT, payAmount } from "./salary"
+import { DEFAULT_PAYSLIP, PAYSLIP_TITLE, companyLines, hexToRgb, inkOn } from "./payslipConfig"
+import type { Rgb } from "./payslipConfig"
+import { fitText } from "./pdfText"
+import { buildQuarterSheet, buildQuarterSlip } from "./payslipQuarter"
 
 /* Marcas diacríticas combinantes. Se construye desde una cadena ASCII para que
    el patrón sobreviva a cualquier recodificación del archivo fuente. */
@@ -34,6 +40,28 @@ function periodTitle(period: PayPeriod): string {
   return `${MONTHS_ES[period.month - 1]} ${period.year} — ${
     period.half === 1 ? "1ª quincena (1–15)" : "2ª quincena (16–fin de mes)"
   }`
+}
+
+/** Dibuja el logo sobre blanco y devuelve el ancho que ocupó; 0 si no se pudo leer. */
+function drawLogo(doc: jsPDF, logo: string, x: number, y: number, height: number): number {
+  try {
+    const { width: w, height: h } = doc.getImageProperties(logo)
+    const pad = 1.2
+    const scale = Math.min((height - pad * 2) / h, 36 / w)
+    const box = Math.max(w * scale + pad * 2, height)
+    doc.setFillColor(255, 255, 255)
+    doc.roundedRect(x, y, box, height, 1.5, 1.5, "F")
+    doc.addImage(
+      logo, logo.startsWith("data:image/png") ? "PNG" : "JPEG",
+      x + (box - w * scale) / 2, y + (height - h * scale) / 2, w * scale, h * scale,
+      "logo", "FAST",
+    )
+    return box
+  } catch (err) {
+    // Un logo dañado no puede dejar a nadie sin comprobante.
+    console.error("No se pudo dibujar el logo", err)
+    return 0
+  }
 }
 
 function fileSlug(name: string): string {
@@ -64,6 +92,8 @@ function drawAttendance(
   available: number,
   M: number,
   W: number,
+  accent: Rgb,
+  ink: Rgb,
 ): number {
   const inner = W - M * 2
 
@@ -131,8 +161,8 @@ function drawAttendance(
     body: rows,
     theme: "grid",
     headStyles: {
-      fillColor: NAVY,
-      textColor: 255,
+      fillColor: accent,
+      textColor: ink,
       fontSize,
       fontStyle: "bold",
       cellPadding: padding,
@@ -183,10 +213,14 @@ function drawPayslip(
   s: EmployeeSummary,
   period: PayPeriod,
   companyName: string,
-  rules: Pick<PayrollRules, "overtimeThreshold">,
+  rules: Pick<PayrollRules, "overtimeThreshold" | "overtimeMode">,
   entries?: TimeEntry[],
   adjustments: PayrollAdjustment[] = [],
+  design: PayslipConfig = DEFAULT_PAYSLIP,
 ): void {
+  const accent = hexToRgb(design.color)
+  const ink = inkOn(design.color)
+  const hides = new Set(design.hidden)
   const W = doc.internal.pageSize.getWidth()
   const M = 14
   const { start, end } = getPeriodDates(period)
@@ -195,29 +229,36 @@ function drawPayslip(
   // recordarla para volver a firmar sobre ella al final.
   const firstPage = doc.getNumberOfPages()
 
-  // Encabezado
-  doc.setFillColor(...NAVY)
-  doc.rect(0, 0, W, 22, "F")
-  doc.setTextColor(255, 255, 255)
+  // Encabezado: crece con los datos de la empresa, si los hay.
+  const lines = companyLines(design)
+  const bandH = 22 + lines.length * 3.4
+  doc.setFillColor(...accent)
+  doc.rect(0, 0, W, bandH, "F")
+  const logoW = design.logo ? drawLogo(doc, design.logo, M, 3, bandH - 6) : 0
+  const left = logoW > 0 ? M + logoW + 4 : M
+  doc.setTextColor(...ink)
   doc.setFont("helvetica", "bold")
-  doc.setFontSize(12)
-  doc.text("COMPROBANTE DE PAGO", M, 10)
+  // A la derecha va la empresa; el título no puede pasar de la mitad.
+  const titleW = logoW > 0 ? W * 0.55 - left : W / 2 - M
+  doc.text(fitText(doc, (design.title.trim() || PAYSLIP_TITLE).toUpperCase(), 12, 8, titleW), left, 10)
   doc.setFont("helvetica", "normal")
-  doc.setFontSize(8)
-  doc.text(periodTitle(period), M, 16.5)
+  doc.text(fitText(doc, periodTitle(period), 8, 6.5, titleW), left, 16.5)
+  const rightW = W - M - (left + titleW) - 4
   if (companyName) {
     doc.setFont("helvetica", "bold")
-    doc.setFontSize(9.5)
-    doc.text(companyName, W - M, 10, { align: "right" })
+    doc.text(fitText(doc, companyName, 9.5, 5.5, rightW), W - M, 10, { align: "right" })
   }
   doc.setFont("helvetica", "normal")
+  lines.forEach((line, i) =>
+    doc.text(fitText(doc, line, 7, 5.5, rightW), W - M, 14 + i * 3.4, { align: "right" }),
+  )
   doc.setFontSize(7.5)
-  doc.text(`${formatDate(start)} – ${formatDate(end)}`, W - M, 16.5, {
+  doc.text(`${formatDate(start)} – ${formatDate(end)}`, W - M, bandH - 5.5, {
     align: "right",
   })
 
   // Datos del colaborador
-  let y = 30
+  let y = bandH + 8
   doc.setTextColor(...NAVY)
   doc.setFont("helvetica", "bold")
   doc.setFontSize(11)
@@ -226,10 +267,11 @@ function drawPayslip(
   doc.setFont("helvetica", "normal")
   doc.setFontSize(7.5)
   doc.setTextColor(...MUTED)
-  const facts: [string, string][] = [
-    ["Cédula", emp.idNumber || "—"],
-    ["Cargo", emp.position || "—"],
+  const facts: [PayslipPart, string, string][] = [
+    ["cedula", "Cédula", emp.idNumber || "—"],
+    ["cargo", "Cargo", emp.position || "—"],
     [
+      "categoria",
       "Categoría",
       emp.category === "profesional"
         ? "Servicio profesional"
@@ -237,19 +279,21 @@ function drawPayslip(
     ],
     s.payChanges
       ? [
+          "tarifa",
           "Salario con cambio",
           s.payChanges.map((p) => `$${fmt(payAmount(p))}`).join(" / "),
         ]
       : emp.paymentType === "daily"
-      ? ["Tarifa por día", `$${fmt(emp.dailyRate)}`]
+      ? ["tarifa", "Tarifa por día", `$${fmt(emp.dailyRate)}`]
       : emp.paymentType === "fixed"
-        ? ["Salario por quincena", `$${fmt(emp.fixedSalary)}`]
-        : ["Tarifa por hora", `$${fmt(emp.hourlyRate)}`],
-    ["Ingreso", emp.startDate ? formatDate(emp.startDate) : "—"],
-    ["Días trabajados", String(s.daysWorked)],
+        ? ["tarifa", "Salario por quincena", `$${fmt(emp.fixedSalary)}`]
+        : ["tarifa", "Tarifa por hora", `$${fmt(emp.hourlyRate)}`],
+    ["ingreso", "Ingreso", emp.startDate ? formatDate(emp.startDate) : "—"],
+    ["dias", "Días trabajados", String(s.daysWorked)],
   ]
   y += 5.5
-  facts.forEach(([k, v], i) => {
+  const shown = facts.filter(([part]) => !hides.has(part))
+  shown.forEach(([, k, v], i) => {
     const col = i % 3
     const row = Math.floor(i / 3)
     const x = M + col * ((W - M * 2) / 3)
@@ -262,7 +306,7 @@ function drawPayslip(
     doc.text(v, x, y + row * 8.5 + 4)
     doc.setFont("helvetica", "normal")
   })
-  y += 18
+  y += Math.ceil(shown.length / 3) * 8.5 + 1
 
   // Ingresos
   const earnings: (string | number)[][] = [
@@ -272,14 +316,22 @@ function drawPayslip(
       `$${fmt(s.regularPay)}`,
     ],
   ]
-  if (s.holidayPay > 0) {
+  const rest = s.restPay ?? 0
+  if (s.holidayPay - rest > 0.004) {
     earnings.push([
       "Recargo por día feriado",
       fmtHours(s.holidayHours),
-      `$${fmt(s.holidayPay)}`,
+      `$${fmt(s.holidayPay - rest)}`,
     ])
   }
-  earnings.push(["Salario bruto", "", `$${fmt(s.grossSalary)}`])
+  if (rest > 0) earnings.push(["Recargo por domingo o día libre", "", `$${fmt(rest)}`])
+  // Según la ley las extras son parte del salario; si no, van aparte abajo.
+  const inSalary = !!s.overtimeInSalary
+  if (inSalary && s.overtimePay > 0) {
+    earnings.push(["Horas extra con su recargo", fmtHours(s.overtimeHours), `$${fmt(s.overtimePay)}`])
+  }
+  const gross = s.grossSalary + (inSalary ? s.overtimePay : 0)
+  earnings.push(["Salario bruto", "", `$${fmt(gross)}`])
 
   autoTable(doc, {
     startY: y,
@@ -287,8 +339,8 @@ function drawPayslip(
     body: earnings,
     theme: "grid",
     headStyles: {
-      fillColor: NAVY,
-      textColor: 255,
+      fillColor: accent,
+      textColor: ink,
       fontSize: 7.5,
       fontStyle: "bold",
       cellPadding: 1.3,
@@ -325,7 +377,7 @@ function drawPayslip(
   }
   if (s.payChanges) {
     const parts = s.payChanges.map(
-      (p) => `del ${formatDate(p.start)} al ${formatDate(p.end)}, $${fmt(payAmount(p))} ${PAY_UNIT[p.paymentType]}`,
+      (p) => `del ${formatDate(p.start)} al ${formatDate(p.end)}${hides.has("tarifa") ? "" : `, $${fmt(payAmount(p))} ${PAY_UNIT[p.paymentType]}`}`,
     )
     notes.push(`Cambio de salario: ${parts.join("; ")}.`)
   }
@@ -340,13 +392,13 @@ function drawPayslip(
   const deductions: (string | number)[][] = []
   if (s.socialSecurityDeduction > 0) {
     deductions.push([
-      `Seguro social (${emp.socialSecurityRate}% del salario base)`,
+      `Seguro social (${emp.socialSecurityRate}% del ${inSalary ? "salario" : "salario base"})`,
       `$${fmt(s.socialSecurityDeduction)}`,
     ])
   }
   if (s.educationDeduction > 0) {
     deductions.push([
-      `Seguro educativo (${emp.educationRate}% del salario base)`,
+      `Seguro educativo (${emp.educationRate}% del ${inSalary ? "salario" : "salario base"})`,
       `$${fmt(s.educationDeduction)}`,
     ])
   }
@@ -366,8 +418,8 @@ function drawPayslip(
     body: deductions,
     theme: "grid",
     headStyles: {
-      fillColor: NAVY,
-      textColor: 255,
+      fillColor: accent,
+      textColor: ink,
       fontSize: 7.5,
       fontStyle: "bold",
       cellPadding: 1.3,
@@ -431,8 +483,8 @@ function drawPayslip(
       body: adjustmentRows,
       theme: "grid",
       headStyles: {
-        fillColor: NAVY,
-        textColor: 255,
+        fillColor: accent,
+        textColor: ink,
         fontSize: 7.5,
         fontStyle: "bold",
         cellPadding: 1.3,
@@ -473,9 +525,11 @@ function drawPayslip(
   doc.setFont("helvetica", "bold")
   doc.setFontSize(7)
   doc.setTextColor(...MUTED)
-  doc.text("SALARIO NETO", M + 4, y + 5.5)
+  doc.text(inSalary ? "SALARIO BRUTO" : "SALARIO NETO", M + 4, y + 5.5)
   doc.text(
-    s.overtimeHours > 0
+    inSalary
+      ? "DEDUCCIONES"
+      : s.overtimeHours > 0
       ? `HORAS EXTRA (${fmtHours(s.overtimeHours)})`
       : "HORAS EXTRA",
     M + boxW / 2 + 4,
@@ -483,18 +537,19 @@ function drawPayslip(
   )
   doc.setFontSize(10)
   doc.setTextColor(...NAVY)
-  doc.text(`$${fmt(s.netSalary)}`, M + 4, y + 11)
-  doc.setTextColor(...(s.overtimePay > 0 ? AMBER : MUTED))
-  doc.text(`$${fmt(s.overtimePay)}`, M + boxW / 2 + 4, y + 11)
+  doc.text(`$${fmt(inSalary ? gross : s.netSalary)}`, M + 4, y + 11)
+  doc.setTextColor(...(!inSalary && s.overtimePay > 0 ? AMBER : MUTED))
+  doc.text(`$${fmt(inSalary ? s.totalDeductions : s.overtimePay)}`, M + boxW / 2 + 4, y + 11)
 
-  doc.setFillColor(...NAVY)
+  doc.setFillColor(...accent)
   doc.roundedRect(M + boxW + 4, y, boxW, 14, 2, 2, "F")
-  doc.setTextColor(255, 255, 255)
+  doc.setTextColor(...ink)
   doc.setFont("helvetica", "bold")
   doc.setFontSize(9)
   doc.text("TOTAL A PAGAR", M + boxW + 9, y + 9)
   doc.setFontSize(13)
-  doc.setTextColor(...GREEN)
+  // El verde solo se lee sobre el azul de fábrica.
+  doc.setTextColor(...(design.color === DEFAULT_PAYSLIP.color ? GREEN : ink))
   doc.text(`$${fmt(s.totalPay)}`, W - M - 5, y + 9.5, { align: "right" })
   y += 14
 
@@ -518,9 +573,12 @@ function drawPayslip(
 
   const pageH = doc.internal.pageSize.getHeight()
   const signY = pageH - 26
+  const signs = !hides.has("firmas")
+  // Sin firmas, la asistencia puede bajar hasta donde empieza la nota del pie.
+  const bottom = signs ? signY - 8 : pageH - 20
 
   // Asistencia día por día, en el hueco que queda entre el neto y las firmas.
-  if (entries) {
+  if (entries && !hides.has("asistencia")) {
     // Sin los días en que no trabajaba aquí, salvo que tengan algo anotado.
     const own = entries.filter((e) => e.employeeId === emp.id).map((e) => e.date)
     const worked = s.employment?.days ? s.employment : { start, end }
@@ -533,23 +591,37 @@ function drawPayslip(
       rules,
     )
     if (rows.length > 0) {
-      drawAttendance(doc, rows, totalHours, y + 6, signY - 8 - (y + 6), M, W)
+      drawAttendance(doc, rows, totalHours, y + 6, bottom - (y + 6), M, W, accent, ink)
     }
   }
 
   // Firmas: siempre al pie de la hoja del comprobante, aunque una asistencia
   // excepcionalmente larga se haya derramado a una página extra.
   doc.setPage(firstPage)
-  doc.setDrawColor(...MUTED)
-  doc.setLineWidth(0.3)
-  const half = (W - M * 2 - 20) / 2
-  doc.line(M, signY, M + half, signY)
-  doc.line(W - M - half, signY, W - M, signY)
   doc.setFontSize(7.5)
   doc.setTextColor(...MUTED)
   doc.setFont("helvetica", "normal")
-  doc.text("Recibí conforme — colaborador", M, signY + 4.5)
-  doc.text("Autorizado por", W - M - half, signY + 4.5)
+  if (signs) {
+    doc.setDrawColor(...MUTED)
+    doc.setLineWidth(0.3)
+    const half = (W - M * 2 - 20) / 2
+    doc.line(M, signY, M + half, signY)
+    doc.line(W - M - half, signY, W - M, signY)
+    doc.text("Recibí conforme — colaborador", M, signY + 4.5)
+    doc.text("Autorizado por", W - M - half, signY + 4.5)
+    const signer = [design.signerName.trim(), design.signerRole.trim()].filter(Boolean).join(" · ")
+    if (signer) {
+      doc.setTextColor(...NAVY)
+      doc.text(fitText(doc, signer, 7.5, 6, half), W - M - half, signY + 8)
+      doc.setTextColor(...MUTED)
+    }
+  }
+  const note = design.note.trim().replace(/\s+/g, " ")
+  if (note) {
+    doc.setFontSize(6.5)
+    const noteLines: string[] = doc.splitTextToSize(note, W - M * 2 - 40)
+    noteLines.forEach((line, i) => doc.text(line, M, pageH - 8 - (noteLines.length - 1 - i) * 2.8))
+  }
   doc.setFontSize(7)
   doc.text(
     `Generado el ${new Date().toLocaleDateString("es-PA")}`,
@@ -573,14 +645,17 @@ export function buildPayslipDoc(
   entries?: TimeEntry[],
   adjustments: PayrollAdjustment[] = [],
   /** Umbral de horas extra; sin él se asume el estándar de 8h diarias. */
-  rules: Pick<PayrollRules, "overtimeThreshold"> = { overtimeThreshold: 8 },
+  rules: Pick<PayrollRules, "overtimeThreshold" | "overtimeMode"> = { overtimeThreshold: 8 },
+  /** Logo, color y datos de la empresa; sin él sale el diseño de fábrica. */
+  design: PayslipConfig = DEFAULT_PAYSLIP,
 ): jsPDF {
+  if (design.format === "cuartos") return buildQuarterSlip(s, period, companyName, adjustments, design)
   const doc = new jsPDF({
     orientation: "portrait",
     format: "letter",
     unit: "mm",
   })
-  drawPayslip(doc, s, period, companyName, rules, entries, adjustments)
+  drawPayslip(doc, s, period, companyName, rules, entries, adjustments, design)
   return doc
 }
 
@@ -598,7 +673,9 @@ export function exportPayslip(
   /** Ajustes manuales del período; sin ellos se omite el detalle de bonos/descuentos. */
   adjustments: PayrollAdjustment[] = [],
   /** Umbral de horas extra; sin él se asume el estándar de 8h diarias. */
-  rules: Pick<PayrollRules, "overtimeThreshold"> = { overtimeThreshold: 8 },
+  rules: Pick<PayrollRules, "overtimeThreshold" | "overtimeMode"> = { overtimeThreshold: 8 },
+  /** Logo, color y datos de la empresa; sin él sale el diseño de fábrica. */
+  design: PayslipConfig = DEFAULT_PAYSLIP,
 ): void {
   const doc = buildPayslipDoc(
     s,
@@ -607,11 +684,13 @@ export function exportPayslip(
     entries,
     adjustments,
     rules,
+    design,
   )
   doc.save(payslipFileName(s.employee.name, period))
 }
 
-export function exportAllPayslips(
+/** Los de toda la quincena en un solo PDF, listo para imprimir. */
+export function buildAllPayslipsDoc(
   summaries: EmployeeSummary[],
   period: PayPeriod,
   companyName = "",
@@ -620,8 +699,11 @@ export function exportAllPayslips(
   /** Ajustes manuales del período; sin ellos se omite el detalle de bonos/descuentos. */
   adjustments: PayrollAdjustment[] = [],
   /** Umbral de horas extra; sin él se asume el estándar de 8h diarias. */
-  rules: Pick<PayrollRules, "overtimeThreshold"> = { overtimeThreshold: 8 },
-): void {
+  rules: Pick<PayrollRules, "overtimeThreshold" | "overtimeMode"> = { overtimeThreshold: 8 },
+  /** Logo, color y datos de la empresa; sin él sale el diseño de fábrica. */
+  design: PayslipConfig = DEFAULT_PAYSLIP,
+): jsPDF {
+  if (design.format === "cuartos") return buildQuarterSheet(summaries, period, companyName, adjustments, design)
   const doc = new jsPDF({
     orientation: "portrait",
     format: "letter",
@@ -629,9 +711,14 @@ export function exportAllPayslips(
   })
   summaries.forEach((s, i) => {
     if (i > 0) doc.addPage()
-    drawPayslip(doc, s, period, companyName, rules, entries, adjustments)
+    drawPayslip(doc, s, period, companyName, rules, entries, adjustments, design)
   })
-  doc.save(
+  return doc
+}
+
+export function exportAllPayslips(...args: Parameters<typeof buildAllPayslipsDoc>): void {
+  const period = args[1]
+  buildAllPayslipsDoc(...args).save(
     `comprobantes_${period.year}_${String(period.month).padStart(2, "0")}_q${period.half}.pdf`,
   )
 }

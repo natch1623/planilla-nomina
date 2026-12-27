@@ -22,6 +22,7 @@ export function closePayroll(data: AppData, summaries: EmployeeSummary[]): AppDa
       standardDayHours: data.standardDayHours, holidayRate: data.holidayRate,
       payVacations: data.payVacations, payHolidays: data.payHolidays, paySickLeave: data.paySickLeave,
       employerCosts: data.employerCosts,
+      overtimeMode: data.overtimeMode,
     },
   }
   // Clonar también arrays/empleados: la foto no comparte objetos mutables.
@@ -57,8 +58,8 @@ export function recalculateClosedPeriod(data: AppData, period: PayPeriod): AppDa
   const employees = (snap?.employees ?? data.employees).map(e =>
     history.has(e.id) ? { ...e, modalityHistory: history.get(e.id) } : e)
   const source: AppData = snap
-    ? { ...reopened, ...snap, employees, loans: reopened.loans, timeEntries: reopened.timeEntries, manualAdjustments: reopened.manualAdjustments }
-    : { ...reopened, employees }
+    ? { ...reopened, overtimeMode: "profesional", ...snap, employees, loans: reopened.loans, timeEntries: reopened.timeEntries, manualAdjustments: reopened.manualAdjustments }
+    : { ...reopened, overtimeMode: "profesional", employees }
   const paid = new Map(closed.summaries.map(s => [s.employee.id, s]))
   const original = new Map(source.employees.map(e => [e.id, e]))
   // Quien cobró la quincena entera la conserva entera, aunque su ficha diga que
@@ -74,7 +75,8 @@ export function recalculateClosedPeriod(data: AppData, period: PayPeriod): AppDa
 
 export function payrollReportData(data: AppData): AppData {
   const closed = data.closedPeriods.find(c => c.key === periodKey(data.currentPeriod))
-  return closed?.snapshot ? { ...data, ...closed.snapshot } : data
+  // Un cierre sin la opción es anterior a ella: sus extras iban aparte.
+  return closed ? { ...data, overtimeMode: "profesional", ...closed.snapshot } : data
 }
 
 function canonical(value: any): string {

@@ -17,6 +17,8 @@ import { CerrarQuincenaDialog } from "./EstadoQuincena"
 import TraerDatos from "./TraerDatos"
 import { storageUse } from "../persistence"
 import Icon from "./Icon"
+import ComprobanteConfig from "./ComprobanteConfig"
+import HorasExtraConfig from "./HorasExtraConfig"
 import { AjustesPatronales } from "./CostoPatronal"
 import {
   Button,
@@ -196,6 +198,13 @@ export default function Configuracion({
         </div>
       </Card>
 
+      <ComprobanteConfig
+        key={activeProfileId}
+        data={data}
+        onChange={(v) => set("payslip", v)}
+        onNotify={onNotify}
+      />
+
       {appearance}
 
       {cloudPanel}
@@ -242,7 +251,7 @@ export default function Configuracion({
             </Field>
             <Field
               label="Recargo de feriado"
-              hint="Multiplicador de las horas trabajadas en feriado"
+              hint={data.overtimeMode === "legal" ? "Solo servicios profesionales: a los empleados se les paga ×2.5 por ley" : "Multiplicador de las horas trabajadas en feriado"}
             >
               <NumberInput
                 required
@@ -293,6 +302,8 @@ export default function Configuracion({
           </div>
         </div>
       </Card>
+
+      <HorasExtraConfig data={data} onChange={(v) => set("overtimeMode", v)} />
 
       <AjustesPatronales value={data.employerCosts} onChange={(v) => set("employerCosts", v)} />
 

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import type { DayType, Employee, Loan, PayPeriod, TimeEntry } from "../types"
 import { getPeriodDates } from "../store"
 import { loanDeductionFor } from "../utils/loans"
+import { daySplit } from "../utils/laborLaw"
 import type { PayrollRules } from "../utils/calculations"
 import {
   DAY_TYPE_META,
@@ -18,7 +19,6 @@ import {
   missingTime,
   recordsHours,
   requiredHoursFor,
-  splitHours,
   usesSchedule,
 } from "../utils/calculations"
 import type { MissingTime } from "../utils/calculations"
@@ -831,6 +831,7 @@ export default function RegistroDiario({
           entries={entries.filter((e) => e.date >= start && e.date <= end)}
           preselected={fillFor}
           onApply={handleFill}
+          legalOvertime={rules.overtimeMode === "legal"}
           onClose={() => setFillFor(null)}
         />
       )}
@@ -1112,7 +1113,7 @@ function GridView({
                     const isOver =
                       !!worked &&
                       paysOvertime(emp) &&
-                      worked.total > rules.overtimeThreshold
+                      daySplit(entry!, emp, rules).overtime > 0
                     // Un día libre según el horario del colaborador se atenúa
                     // igual que el fin de semana: así un martes libre por
                     // horario especial se distingue de un martes sin registrar.
@@ -1390,7 +1391,7 @@ function DayView({
             const hidesHours = !recordsHours(emp)
             const worked = entry && !hidesHours ? calcWorkedHours(entry) : null
             const isOver =
-              !!worked && paysOvertime(emp) && worked.total > rules.overtimeThreshold
+              !!worked && paysOvertime(emp) && daySplit(entry!, emp, rules).overtime > 0
             const missing = entry && !hidesHours ? missingTime(entry) : null
             return (
               <li
@@ -1640,7 +1641,7 @@ function EmployeeView({
             const isOver =
               !!worked &&
               paysOvertime(employee) &&
-              worked.total > rules.overtimeThreshold
+              daySplit(entry!, employee, rules).overtime > 0
             const missing = entry && !hidesHours ? missingTime(entry) : null
 
             const update = (patch: Partial<TimeEntry>) => {
@@ -1914,7 +1915,7 @@ function EntryEditor({
   const worked = calcWorkedHours(form)
   const isDaily = employee.paymentType === "daily"
   const isFixed = employee.paymentType === "fixed"
-  const split = splitHours(worked.total, rules.overtimeThreshold)
+  const split = daySplit(form, employee, rules)
   // Se puede guardar sin entrada o sin salida: queda como día pendiente.
   // Salario fijo con control de horas: se piden entrada y salida, pero el
   // pago no cambia, así que no hay recargo de extras que elegir.
@@ -2123,7 +2124,7 @@ function EntryEditor({
               </div>
             </div>
 
-            {!tracksFixed && (
+            {!tracksFixed && !split.legal && (
             <Field label="Recargo de horas extra" className="mb-3">
               <div className="flex gap-1.5">
                 {[1.0, 1.25, 1.5, 2.0].map((r) => (
@@ -2192,7 +2193,17 @@ function EntryEditor({
                   <span className="font-normal">
                     {" "}
                     ({fmtHours(split.regular)} reg. + {fmtHours(split.overtime)}{" "}
-                    extra ×{form.overtimeRate})
+                    extra ×{Math.round(split.rate * 100) / 100})
+                  </span>
+                )}
+                {split.legal && split.legal.factor !== 1 && (
+                  <span className="block font-normal mt-0.5">
+                    {form.dayType === "feriado" ? "Feriado" : "Domingo o día libre"}: ×{split.legal.factor} por ley.
+                  </span>
+                )}
+                {split.legal && split.overtime > 3 && (
+                  <span className="block font-normal mt-0.5">
+                    Pasa del máximo legal de 3 horas extra al día.
                   </span>
                 )}
                 {worked.crossesMidnight && (

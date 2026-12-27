@@ -5,11 +5,12 @@ import {
   fmtHours,
   MISSING_TIME_LABEL,
   missingTime,
-  splitHours,
   usesSchedule,
 } from "./calculations"
 import type { PayrollRules } from "./calculations"
 import { dayName, dayNum, datesBetween } from "./dates"
+import { daySplit, legalDays } from "./laborLaw"
+import type { LegalEmployee } from "./laborLaw"
 
 /** Un renglón de asistencia: un turno registrado, o un día sin marcación. */
 export interface AttendanceRecord {
@@ -54,8 +55,8 @@ export function attendanceFor(
   employeeId: string,
   start: string,
   end: string,
-  employee: Pick<Employee, "paymentType" | "trackHours">,
-  rules: Pick<PayrollRules, "overtimeThreshold">,
+  employee: Pick<Employee, "paymentType" | "trackHours"> & LegalEmployee,
+  rules: Pick<PayrollRules, "overtimeThreshold" | "overtimeMode">,
 ): { records: AttendanceRecord[]; totalHours: number } {
   const byDate = new Map<string, TimeEntry[]>()
   for (const e of entries) {
@@ -66,6 +67,7 @@ export function attendanceFor(
     else byDate.set(e.date, [e])
   }
 
+  const law = legalDays([...byDate.values()].flat(), employee, rules)
   const records: AttendanceRecord[] = []
   let totalHours = 0
 
@@ -104,10 +106,14 @@ export function attendanceFor(
       // Solo a un colaborador por hora le cambia el pago al cruzar el umbral;
       // a diario y salario fijo el turno completo cuenta como regular porque
       // ya cobran lo mismo pase lo que pase.
+      const legal = law.get(entry)
       const { regular, overtime } =
         employee.paymentType === "hourly"
-          ? splitHours(worked.total, rules.overtimeThreshold)
+          ? legal ?? daySplit(entry, employee, rules)
           : { regular: worked.total, overtime: 0 }
+      const overtimeRate = !legal
+        ? entry.overtimeRate
+        : overtime > 0 ? Math.round(legal.rate * 100) / 100 : 1
 
       const details: string[] = []
       const missing =
@@ -118,8 +124,11 @@ export function attendanceFor(
       if (missing) details.push(MISSING_TIME_LABEL[missing])
       if (timed && worked.invalid) details.push("Registro inválido")
       if (lunchMinutes > 0) details.push(`Almuerzo ${lunchMinutes} min`)
-      if (timed && entry.overtimeRate !== 1) {
-        details.push(`Extra x${formatRate(entry.overtimeRate)}`)
+      if (timed && overtimeRate !== 1) {
+        details.push(`Extra x${formatRate(overtimeRate)}`)
+      }
+      if (worked.total > 0 && legal && legal.factor !== 1) {
+        details.push(`${entry.dayType === "feriado" ? "Feriado" : "Domingo o día libre"} x${formatRate(legal.factor)}`)
       }
       if (timed && worked.crossesMidnight) details.push("Cruza medianoche")
       if (entry.notes.trim()) details.push(`Nota: ${entry.notes.trim()}`)
@@ -148,7 +157,7 @@ export function attendanceFor(
         overtimeHours: overtime,
         overtimeHoursLabel: overtime > 0 ? fmtHours(overtime) : "—",
         lunchMinutes,
-        overtimeRate: entry.overtimeRate,
+        overtimeRate,
         note: entry.notes.trim(),
         hasEntry: true,
         detail: details.join(" · "),
@@ -170,8 +179,8 @@ export function attendanceRows(
   employeeId: string,
   start: string,
   end: string,
-  employee: Pick<Employee, "paymentType" | "trackHours">,
-  rules: Pick<PayrollRules, "overtimeThreshold">,
+  employee: Pick<Employee, "paymentType" | "trackHours"> & LegalEmployee,
+  rules: Pick<PayrollRules, "overtimeThreshold" | "overtimeMode">,
 ): { rows: string[][]; totalHours: number } {
   const { records, totalHours } = attendanceFor(
     entries,

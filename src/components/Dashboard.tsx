@@ -216,6 +216,7 @@ export default function Dashboard({
         report.timeEntries,
         report.manualAdjustments,
         rulesFrom(report),
+        data.payslip,
       )
       onNotify(`Comprobante de ${s.employee.name.split(" ")[0]} descargado`)
     } catch (err) {
@@ -234,6 +235,7 @@ export default function Dashboard({
       report.timeEntries,
       report.manualAdjustments,
       rulesFrom(report),
+      data.payslip,
     )
     return new File([doc.output("blob")], payslipFileName(s.employee.name, period), { type: "application/pdf" })
   }
@@ -478,7 +480,7 @@ export default function Dashboard({
           />
           <LegendItem
             dot="bg-violet"
-            label="Recargo feriado"
+            label="Recargo feriado o domingo"
             value={totals.holidayPay}
             total={earned}
           />

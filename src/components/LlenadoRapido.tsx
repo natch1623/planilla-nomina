@@ -175,6 +175,7 @@ interface Props {
   preselected?: string[]
   onApply: (opts: FillOptions) => void
   onClose: () => void
+  legalOvertime?: boolean
 }
 
 export default function LlenadoRapido({
@@ -184,6 +185,7 @@ export default function LlenadoRapido({
   preselected,
   onApply,
   onClose,
+  legalOvertime,
 }: Props) {
   const [selected, setSelected] = useState<string[]>(
     preselected ?? employees.map((e) => e.id),
@@ -461,7 +463,10 @@ export default function LlenadoRapido({
         )}
 
         {hasHours && (
-          <Field label="Recargo de horas extra">
+          <Field
+            label="Recargo de horas extra"
+            hint={legalOvertime ? "Solo para servicios profesionales: a los empleados se les aplica el de la ley." : undefined}
+          >
             <div className="flex gap-1.5">
               {[1.0, 1.25, 1.5, 2.0].map((r) => (
                 <button

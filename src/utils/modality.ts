@@ -7,6 +7,7 @@ import type {
   PayPeriod,
 } from "../types"
 import { getPeriodDates, periodKey } from "../store"
+import { insurablePay } from "./calculations"
 import { addDays, datesBetween } from "./dates"
 
 /** Lo que define una modalidad: categoría y porcentajes de descuento. */
@@ -311,7 +312,7 @@ export function findModalityMismatches(
       const employee = withHistory.get(s.employee.id)
       if (!employee) continue
       const segments = modalitySegments(employee, closed.period)
-      const regularPay = s.regularPay || 0
+      const regularPay = insurablePay(s) || 0
       const expectedDeduction = proratedDeduction(regularPay, segments)
       if (summaryMatches(s, segments, expectedDeduction)) continue
       const registeredDeduction =

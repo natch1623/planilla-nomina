@@ -302,7 +302,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey)
   }, [exportMenu, profileMenu])
 
-  // Depende de los seis parámetros de cálculo, no de `data` entero: antes
+  // Depende de los parámetros de cálculo, no de `data` entero: antes
   // cualquier cambio —un movimiento contable, el tema— devolvía un objeto nuevo
   // e invalidaba el recálculo de toda la planilla.
   const rules = useMemo(
@@ -314,6 +314,7 @@ export default function App() {
       data.payVacations,
       data.payHolidays,
       data.paySickLeave,
+      data.overtimeMode,
     ],
   )
 
@@ -731,8 +732,9 @@ export default function App() {
           report.timeEntries,
           report.manualAdjustments,
           reportRules,
+          data.payslip,
         )
-        push(`${summaries.length} comprobantes descargados`)
+        push(`Comprobantes de ${summaries.length} ${summaries.length === 1 ? "colaborador" : "colaboradores"} descargados`)
       }
     } catch (err) {
       // Una descarga que falla en silencio es peor que un aviso: el usuario se
@@ -1048,7 +1050,7 @@ export default function App() {
                       <ExportItem
                         icon="users"
                         title="PDF — Comprobantes"
-                        desc="Un desprendible por colaborador"
+                        desc={data.payslip.format === "cuartos" ? "Cuatro por hoja, para recortar y firmar" : "Un desprendible por colaborador"}
                         onClick={() => runExport("payslips")}
                       />
                       {SHOW_DECIMO && (

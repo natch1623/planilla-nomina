@@ -41,6 +41,7 @@ import { isValidChangeDate, syncCurrentModality } from "./utils/modality"
 import { syncEmployment } from "./utils/employment"
 import { syncCurrentPay } from "./utils/salary"
 import { todayISO } from "./utils/dates"
+import { DEFAULT_PAYSLIP, normalizePayslip } from "./utils/payslipConfig"
 
 const STORAGE_KEY = "planilla_data"
 // v16: gastos fijos. Una app anterior los descartaría al guardar.
@@ -71,6 +72,8 @@ export const defaultData: AppData = {
   payHolidays: true,
   paySickLeave: false,
   employerCosts: { enabled: false, socialSecurity: null, education: 1.5, risk: 0 },
+  payslip: DEFAULT_PAYSLIP,
+  overtimeMode: "profesional",
   closedPeriods: [],
   payrollArchives: [],
   manualAdjustments: [],
@@ -868,6 +871,8 @@ export function normalizeData(raw: any): AppData {
       education: percent(raw.employerCosts?.education, 1.5),
       risk: percent(raw.employerCosts?.risk, 0),
     },
+    payslip: normalizePayslip(raw.payslip),
+    overtimeMode: raw.overtimeMode === "legal" ? "legal" : "profesional",
     closedPeriods,
     payrollArchives: Array.isArray(raw.payrollArchives) && raw.payrollArchives.length
       ? normalizeData({ employees: [], timeEntries: [], closedPeriods: raw.payrollArchives }).closedPeriods : [],

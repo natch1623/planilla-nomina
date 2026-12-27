@@ -12,6 +12,7 @@ import type {
 } from "../types"
 import { getPeriodDates, periodKey } from "../store"
 import { employedIn, employmentIn } from "./employment"
+import { legalDays } from "./laborLaw"
 import { loanDeductionFor } from "./loans"
 import { modalitySegments, segmentsKey } from "./modality"
 import type { ModalitySegment } from "./modality"
@@ -26,6 +27,8 @@ export interface PayrollRules {
   payVacations: boolean
   payHolidays: boolean
   paySickLeave: boolean
+  /** Sin él, las extras van aparte y sin seguro. */
+  overtimeMode?: AppData["overtimeMode"]
 }
 
 export function rulesFrom(data: AppData): PayrollRules {
@@ -36,6 +39,8 @@ export function rulesFrom(data: AppData): PayrollRules {
     payVacations: data.payVacations,
     payHolidays: data.payHolidays,
     paySickLeave: data.paySickLeave,
+    // Los cierres anteriores a esta opción no la traen.
+    overtimeMode: data.overtimeMode ?? "profesional",
   }
 }
 
@@ -280,6 +285,7 @@ export function calcEmployeeSummary(
   let regularPay = 0
   let overtimePay = 0
   let holidayPay = 0
+  let restPay = 0
   let daysWorked = 0
   const dayCounts = emptyDayCounts()
 
@@ -300,6 +306,12 @@ export function calcEmployeeSummary(
     regularPay += amount
     taxable[segmentIndex(date)] += amount
   }
+
+  // Según la ley, las extras y los recargos también son salario: cotizan.
+  const law = legalDays(empEntries, employee, rules)
+  const lawTaxable = taxable.map(() => 0)
+  const overtimeInSalary = rules.overtimeMode === "legal" &&
+    (split ? split.some((s) => s.category === "empleado") : employee.category === "empleado")
 
   // El salario fijo se otorga completo desde el arranque: las entradas de
   // trabajo no le suman nada porque ya está incluido, y solo una ausencia lo
@@ -337,40 +349,45 @@ export function calcEmployeeSummary(
     const dayRate = isFixed ? fixedDayRate(pay) : 0
     dayCounts[entry.dayType] += 1
     const { total } = calcWorkedHours(entry)
+    const legal = law.get(entry)
+    const isHoliday = entry.dayType === "feriado"
+    const factor = legal ? legal.factor : isHoliday ? rules.holidayRate : 1
+    const surcharge = (amount: number) => {
+      holidayPay += amount
+      if (!isHoliday) restPay += amount
+      if (legal) lawTaxable[segmentIndex(entry.date)] += amount
+    }
 
     if (total > 0) {
       daysWorked += 1
+      if (isHoliday) holidayHours += total
 
       if (isFixed) {
         // Referencia de asistencia: el salario ya cubre el día, así que no
         // hay pago adicional ni horas extra.
         regularHours += total
-        if (entry.dayType === "feriado") {
-          holidayHours += total
-          holidayPay += dayRate * (rules.holidayRate - 1)
-        }
+        if (factor !== 1) surcharge(dayRate * (factor - 1))
       } else if (isDaily) {
         // Tarifa fija por día trabajado: no hay horas extra, las horas
         // registradas quedan solo como referencia de asistencia.
         regularHours += total
         addTaxable(entry.date, pay.dailyRate)
-
-        if (entry.dayType === "feriado") {
-          holidayHours += total
-          holidayPay += pay.dailyRate * (rules.holidayRate - 1)
-        }
+        if (factor !== 1) surcharge(pay.dailyRate * (factor - 1))
       } else {
-        const { regular, overtime } = splitHours(total, rules.overtimeThreshold)
+        const { regular, overtime } = legal ?? splitHours(total, rules.overtimeThreshold)
         regularHours += regular
         addTaxable(entry.date, regular * pay.hourlyRate)
         overtimeHours += overtime
-        overtimePay += overtime * pay.hourlyRate * entry.overtimeRate
-
-        if (entry.dayType === "feriado") {
-          holidayHours += total
-          // Solo el recargo: la tarifa base ya se contó arriba como imponible.
-          holidayPay += total * pay.hourlyRate * (rules.holidayRate - 1)
+        if (legal) {
+          // El recargo del día va primero y el de la hora extra se aplica encima.
+          const extra = overtime * pay.hourlyRate * legal.factor * legal.rate
+          overtimePay += extra
+          lawTaxable[segmentIndex(entry.date)] += extra
+        } else {
+          overtimePay += overtime * pay.hourlyRate * entry.overtimeRate
         }
+        // Solo el recargo: la tarifa base ya se contó arriba como imponible.
+        if (factor !== 1) surcharge((legal ? regular : total) * pay.hourlyRate * (factor - 1))
       }
     } else if (isFixed && entry.dayType === "ausencia") {
       // La única entrada que le cuesta dinero a un salario fijo: sin esto,
@@ -392,7 +409,8 @@ export function calcEmployeeSummary(
         leaveHours += rules.standardDayHours
       }
     } else {
-      const paid = paidLeaveHours(entry.dayType, rules)
+      // El feriado que no se trabaja se paga por ley (art. 45), diga lo que diga la regla.
+      const paid = legal && isHoliday ? rules.standardDayHours : paidLeaveHours(entry.dayType, rules)
       if (paid > 0) {
         leaveHours += paid
         addTaxable(entry.date, isDaily ? pay.dailyRate : paid * pay.hourlyRate)
@@ -409,23 +427,23 @@ export function calcEmployeeSummary(
   // porque son un pago adicional, no parte del sueldo.
   const grossSalary = regularPay + holidayPay
   // Descuentos solo sobre salario base (horas regulares y días pagados), NO
-  // sobre recargos. En una quincena partida, cada tramo con sus porcentajes;
+  // sobre recargos, salvo que la empresa pague según la ley. En una quincena partida, cada tramo con sus porcentajes;
   // si el tope a cero recortó la base, el recorte se reparte igual.
   let socialSecurityDeduction: number
   let educationDeduction: number
   if (split) {
     const scale = rawRegularPay > 0 ? regularPay / rawRegularPay : 0
     socialSecurityDeduction = split.reduce(
-      (sum, s, i) => sum + taxable[i] * scale * (s.socialSecurityRate / 100),
+      (sum, s, i) => sum + (taxable[i] * scale + lawTaxable[i]) * (s.socialSecurityRate / 100),
       0,
     )
     educationDeduction = split.reduce(
-      (sum, s, i) => sum + taxable[i] * scale * (s.educationRate / 100),
+      (sum, s, i) => sum + (taxable[i] * scale + lawTaxable[i]) * (s.educationRate / 100),
       0,
     )
   } else {
-    socialSecurityDeduction = regularPay * (employee.socialSecurityRate / 100)
-    educationDeduction = regularPay * (employee.educationRate / 100)
+    socialSecurityDeduction = (regularPay + lawTaxable[0]) * (employee.socialSecurityRate / 100)
+    educationDeduction = (regularPay + lawTaxable[0]) * (employee.educationRate / 100)
   }
 
   // Un préstamo no puede dejar el pago en negativo: si la cuota supera lo que
@@ -457,6 +475,8 @@ export function calcEmployeeSummary(
     regularPay,
     overtimePay,
     holidayPay,
+    ...(restPay > 0 ? { restPay } : {}),
+    ...(overtimeInSalary ? { overtimeInSalary } : {}),
     grossSalary,
     socialSecurityDeduction,
     educationDeduction,
@@ -545,6 +565,11 @@ export function calcPeriodSummaries(
         adjustmentTotalFor(emp.id, period, adjustments),
       ),
     )
+}
+
+/** Sobre cuánto se le calculan los seguros a alguien. */
+export function insurablePay(s: Pick<EmployeeSummary, "regularPay" | "overtimePay" | "holidayPay" | "overtimeInSalary">): number {
+  return s.overtimeInSalary ? s.regularPay + s.overtimePay + s.holidayPay : s.regularPay
 }
 
 export interface PeriodTotals {

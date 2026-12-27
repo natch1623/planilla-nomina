@@ -143,7 +143,7 @@ export interface ClosedPeriod {
   closedAt: string // ISO timestamp
   summaries: EmployeeSummary[]
   /** Datos de origen para reimprimir sin usar tarifas/asistencia actuales. */
-  snapshot?: Pick<AppData, "companyName" | "employees" | "timeEntries" | "manualAdjustments" | "loans" | "overtimeThreshold" | "standardDayHours" | "holidayRate" | "payVacations" | "payHolidays" | "paySickLeave"> & Partial<Pick<AppData, "employerCosts">>
+  snapshot?: Pick<AppData, "companyName" | "employees" | "timeEntries" | "manualAdjustments" | "loans" | "overtimeThreshold" | "standardDayHours" | "holidayRate" | "payVacations" | "payHolidays" | "paySickLeave"> & Partial<Pick<AppData, "employerCosts" | "overtimeMode">>
 }
 
 export type PayrollAdjustmentKind = "bono" | "descuento"
@@ -170,6 +170,29 @@ export interface EmployerCosts {
   risk: number
 }
 
+export type PayslipPart =
+  | "cedula" | "cargo" | "categoria" | "tarifa"
+  | "ingreso" | "dias" | "asistencia" | "firmas"
+
+/** Aspecto del comprobante de pago de una empresa. */
+export interface PayslipConfig {
+  /** "hoja" = uno detallado por hoja; "cuartos" = cuatro por hoja, para recortar. */
+  format: "hoja" | "cuartos"
+  /** Imagen reducida, en `data:`; vacío = sin logo. */
+  logo: string
+  color: string // "#rrggbb"
+  title: string // vacío = "Comprobante de pago"
+  taxId: string // RUC
+  address: string
+  phone: string
+  email: string
+  /** Lo que no se imprime. Vacío = sale todo. */
+  hidden: PayslipPart[]
+  signerName: string
+  signerRole: string
+  note: string
+}
+
 export interface AppData {
   employees: Employee[]
   timeEntries: TimeEntry[]
@@ -180,7 +203,10 @@ export interface AppData {
   payVacations: boolean // ¿se paga la jornada estándar en día de vacaciones?
   payHolidays: boolean // ¿se paga el feriado no trabajado?
   paySickLeave: boolean // ¿el patrono paga la incapacidad? (en Panamá suele pagarla la CSS)
+  /** Cómo se pagan las extras de los empleados: aparte y sin seguro, o como manda la ley. */
+  overtimeMode: "profesional" | "legal"
   employerCosts: EmployerCosts
+  payslip: PayslipConfig
   closedPeriods: ClosedPeriod[]
   /** Cierres anteriores: se añaden al reabrir y nunca se reemplazan. */
   payrollArchives: ClosedPeriod[]
@@ -521,7 +547,11 @@ export interface EmployeeSummary {
   leaveHours: number // horas pagadas sin trabajar (vacaciones / feriado / incapacidad)
   regularPay: number // base imponible (horas regulares + días pagados)
   overtimePay: number // pago de extras (sin descuentos)
-  holidayPay: number // recargo por trabajar en feriado (sin descuentos)
+  holidayPay: number // recargo por trabajar en feriado (y en domingo o día libre, según la ley)
+  /** La parte de `holidayPay` que es por domingo o día libre. */
+  restPay?: number
+  /** Calculada según la ley: extras y recargos son salario y pagan seguro. */
+  overtimeInSalary?: boolean
   /**
    * Salario bruto del período: `regularPay + holidayPay`.
    *

@@ -80,9 +80,9 @@ function row(
       "Horas regulares": round(s.regularHours),
       "Horas extra": round(s.overtimeHours),
       "Horas pagadas sin trabajar": round(s.leaveHours),
-      "Salario base (imponible)": round(s.regularPay),
+      "Salario base": round(s.regularPay),
       "Salario de horas extra": round(s.overtimePay),
-      "Recargo feriado": round(s.holidayPay),
+      "Recargo feriado o domingo": round(s.holidayPay),
       "Salario bruto (sin extras)": round(s.grossSalary),
       "Seg. social (-)": round(s.socialSecurityDeduction),
       "Seg. educativo (-)": round(s.educationDeduction),
@@ -114,9 +114,9 @@ function row(
     "Horas regulares": round(t.regularHours),
     "Horas extra": round(t.overtimeHours),
     "Horas pagadas sin trabajar": "",
-    "Salario base (imponible)": round(t.regularPay),
+    "Salario base": round(t.regularPay),
     "Salario de horas extra": round(t.overtimePay),
-    "Recargo feriado": round(t.holidayPay),
+    "Recargo feriado o domingo": round(t.holidayPay),
     "Salario bruto (sin extras)": round(t.gross),
     "Seg. social (-)": round(t.socialSecurity),
     "Seg. educativo (-)": round(t.education),
@@ -139,7 +139,7 @@ export function buildPayrollWorkbook(
   /** Registros del período; sin ellos se omite la hoja de asistencia. */
   entries?: TimeEntry[],
   /** Umbral de horas extra; sin él se asume el estándar de 8h diarias. */
-  rules: Pick<PayrollRules, "overtimeThreshold"> = { overtimeThreshold: 8 },
+  rules: Pick<PayrollRules, "overtimeThreshold" | "overtimeMode"> = { overtimeThreshold: 8 },
   /** Porcentajes de la empresa; sin ellos se omite la hoja de costo patronal. */
   employer?: EmployerRates,
 ): XLSX.WorkBook {
@@ -213,7 +213,7 @@ export function buildPayrollWorkbook(
         money: false,
       },
       {
-        concepto: "Salario base (imponible)",
+        concepto: "Salario base",
         monto: round(totals.regularPay),
         money: true,
       },
@@ -223,7 +223,7 @@ export function buildPayrollWorkbook(
         money: true,
       },
       {
-        concepto: "Recargo feriado",
+        concepto: "Recargo feriado o domingo",
         monto: round(totals.holidayPay),
         money: true,
       },
@@ -387,7 +387,7 @@ export function exportToExcel(
   period: PayPeriod,
   entries?: TimeEntry[],
   /** Umbral de horas extra; sin él se asume el estándar de 8h diarias. */
-  rules: Pick<PayrollRules, "overtimeThreshold"> = { overtimeThreshold: 8 },
+  rules: Pick<PayrollRules, "overtimeThreshold" | "overtimeMode"> = { overtimeThreshold: 8 },
   /** Porcentajes de la empresa; sin ellos se omite la hoja de costo patronal. */
   employer?: EmployerRates,
 ): void {

@@ -163,6 +163,8 @@ export function contractShare(
   const extras = calcEmployeeSummary(employee, inContract, rules, 0, 0, undefined, pays)
   const total = earned(whole)
   if (total <= 0) return 0
+  // Según la ley, ese "seguro" ya incluye las extras y los recargos.
+  if (whole.overtimeInSalary) return whole.socialSecurityDeduction / total
   return (whole.socialSecurityDeduction + extras.overtimePay + extras.holidayPay) / total
 }
 
@@ -198,7 +200,7 @@ function loadPeriod(data: AppData, period: PayPeriod, today: string): PeriodSour
   const key = periodKey(period)
   const { start, end } = getPeriodDates(period)
   const closed = data.closedPeriods.find((c) => c.key === key) ?? null
-  const source = closed?.snapshot ? { ...data, ...closed.snapshot } : data
+  const source = closed ? { ...data, overtimeMode: "profesional" as const, ...closed.snapshot } : data
   const rules = rulesFrom(source)
   const entries = source.timeEntries.filter((e) => e.date >= start && e.date <= end)
   const summaries = closed
