@@ -30,9 +30,11 @@ import {
 } from "./store"
 import { StorageFailure } from "./persistence"
 import StorageRecovery from "./components/StorageRecovery"
-import EstadoQuincena from "./components/EstadoQuincena"
+import EstadoQuincena, { CerrarQuincenaDialog } from "./components/EstadoQuincena"
 import PrimerosPasos, { firstSteps } from "./components/PrimerosPasos"
 import { useUndo } from "./useUndo"
+import { useToday } from "./useToday"
+import { periodToCloseToday } from "./utils/periodStatus"
 import { loadPrefs, savePrefs, ACCENTS } from "./prefs"
 import type { Prefs } from "./prefs"
 import { canWrite } from "./cloud/client"
@@ -149,6 +151,8 @@ export default function App() {
   const baseTab: Tab = !accounting && tab === "contabilidad" ? "dashboard" : tab
   const [exportMenu, setExportMenu] = useState(false)
   const [showDecimo, setShowDecimo] = useState(false)
+  const [closingToday, setClosingToday] = useState(false)
+  const today = useToday()
   const [profileMenu, setProfileMenu] = useState(false)
   // La altura de la barra superior fija (cambia con sus filas y avisos) se
   // publica como variable CSS para que los encabezados pegajosos de las tablas
@@ -349,6 +353,9 @@ export default function App() {
   // no debe reescribir una planilla que ya se pagó.
   const summaries: EmployeeSummary[] = closed ? closed.summaries : liveSummaries
 
+  // El 15 y el último día del mes se ofrece cerrar, desde cualquier pestaña.
+  const periodDue = useMemo(() => periodToCloseToday(data, today), [data, today])
+
   const setPeriod = useCallback((p: PayPeriod) => {
     setData((d) => ({ ...d, currentPeriod: p }))
   }, [])
@@ -498,6 +505,7 @@ export default function App() {
   // Quien solo mira podía escribir aquí y creer que había guardado: esos
   // cambios nunca llegaban a la nube.
   const viewOnly = cloud.access !== null && !canWrite(cloud.access)
+  const canCloseToday = periodDue !== null && !viewOnly && !restricted
   const blockedAt = useRef(0)
 
   /** Todo cambio hecho por la persona pasa por aquí: permiso y deshacer. */
@@ -1049,6 +1057,29 @@ export default function App() {
         </div>
       )}
 
+      {canCloseToday && periodDue && (
+        <div className="bg-brand-soft border-b border-line">
+          <div className="max-w-7xl mx-auto px-4 py-2.5 flex items-center gap-x-3 gap-y-2 flex-wrap">
+            <Icon name="calendar" className="w-4 h-4 shrink-0 text-brand" />
+            <p className="text-xs font-semibold text-brand flex-1 min-w-[10rem]">
+              Hoy termina la quincena de {periodLabel(periodDue)}.
+            </p>
+            <Button
+              size="sm"
+              variant="primary"
+              icon="lock"
+              onClick={() => {
+                // El cierre trabaja sobre la quincena que se está viendo.
+                setPeriod(periodDue)
+                setClosingToday(true)
+              }}
+            >
+              Cerrar quincena
+            </Button>
+          </div>
+        </div>
+      )}
+
       {closed && usesPayPeriod && (
         <div className="bg-amber-soft border-b border-line">
           <div className="max-w-7xl mx-auto px-4 py-2.5 flex items-center gap-2 text-xs font-semibold text-amber">
@@ -1222,6 +1253,16 @@ export default function App() {
           ? "Los datos se guardan en este navegador y en la nube."
           : "Los datos se guardan en este navegador. Exporta un respaldo JSON con regularidad."}
       </footer>
+
+      {closingToday && canCloseToday && periodDue && periodKey(periodDue) === key && (
+        <CerrarQuincenaDialog
+          data={data}
+          liveSummaries={liveSummaries}
+          onChange={edit}
+          onNotify={notify}
+          onClose={() => setClosingToday(false)}
+        />
+      )}
 
       {showDecimo && !restricted && (
         <Suspense fallback={null}>
