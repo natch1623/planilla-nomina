@@ -8,7 +8,7 @@ import {
   useState,
 } from "react"
 import type { SetStateAction } from "react"
-import type { AppData, EmployeeSummary, PayPeriod } from "./types"
+import type { AppData, Employee, EmployeeSummary, PayPeriod } from "./types"
 import type { ProfileIndex } from "./store"
 import {
   createProfile,
@@ -79,6 +79,7 @@ const Costos = lazy(() => import("./components/Costos"))
 const Gastos = lazy(() => import("./components/Gastos"))
 const Configuracion = lazy(() => import("./components/Configuracion"))
 const Decimo = lazy(() => import("./components/Decimo"))
+const Liquidacion = lazy(() => import("./components/Liquidacion"))
 
 type Tab =
   | "dashboard"
@@ -152,6 +153,7 @@ export default function App() {
   const baseTab: Tab = !accounting && tab === "contabilidad" ? "dashboard" : tab
   const [exportMenu, setExportMenu] = useState(false)
   const [showDecimo, setShowDecimo] = useState(false)
+  const [settling, setSettling] = useState<Employee | null>(null)
   const [closingToday, setClosingToday] = useState(false)
   const today = useToday()
   const [profileMenu, setProfileMenu] = useState(false)
@@ -1173,6 +1175,7 @@ export default function App() {
                 }
               }}
               onChange={(employees) => edit((d) => ({ ...d, employees }))}
+              onSettle={restricted ? undefined : setSettling}
               onNotify={notify}
             />
           )}
@@ -1281,6 +1284,19 @@ export default function App() {
             data={data}
             companyId={activeId}
             onClose={() => setShowDecimo(false)}
+            onNotify={push}
+          />
+        </Suspense>
+      )}
+
+      {settling && !restricted && (
+        <Suspense fallback={null}>
+          <Liquidacion
+            key={`${activeId}-${settling.id}`}
+            data={data}
+            employee={settling}
+            companyId={activeId}
+            onClose={() => setSettling(null)}
             onNotify={push}
           />
         </Suspense>

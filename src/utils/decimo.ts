@@ -292,6 +292,17 @@ function employeeRow(
   }
 }
 
+/** Lo ganado por una sola persona en las quincenas dadas, con las mismas reglas del décimo. */
+export function decimoRowFor(
+  data: AppData,
+  employee: Employee,
+  periods: PayPeriod[],
+  options: DecimoOptions,
+  today: string,
+): DecimoRow {
+  return employeeRow(employee, periods.map((p) => loadPeriod(data, p, today)), options, today)
+}
+
 export function calcDecimo(
   data: AppData,
   partida: Partida,

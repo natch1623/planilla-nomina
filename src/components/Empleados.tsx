@@ -66,6 +66,8 @@ interface Props {
   /** Reabre y vuelve a cerrar una quincena con el historial de modalidad. */
   onRecalculate: (period: PayPeriod) => void
   onChange: (employees: Employee[]) => void
+  /** Abre la liquidación de quien se va; sin él no se ofrece. */
+  onSettle?: (employee: Employee) => void
   onNotify: (text: string, tone?: Tone) => void
 }
 
@@ -129,6 +131,7 @@ export default function Empleados({
   onOpenPeriod,
   onRecalculate,
   onChange,
+  onSettle,
   onNotify,
 }: Props) {
   const [editing, setEditing] = useState<Employee | null>(null)
@@ -388,6 +391,7 @@ export default function Empleados({
                       onEdit={openEdit}
                       onToggleActive={toggleActive}
                       onDelete={setPendingDelete}
+                      onSettle={onSettle}
                     />
                   ))}
                 </div>
@@ -433,6 +437,7 @@ export default function Empleados({
                     onEdit={openEdit}
                     onToggleActive={toggleActive}
                     onDelete={setPendingDelete}
+                    onSettle={onSettle}
                   />
                 ))}
               </div>
@@ -536,6 +541,7 @@ export default function Empleados({
           closedPeriods={closedPeriods}
           onSave={registerExit}
           onHide={hideLeaving}
+          onSettle={onSettle}
           onClose={() => setLeaving(null)}
         />
       )}
@@ -593,6 +599,7 @@ interface EmployeeCardProps {
   onEdit: (emp: Employee, tab?: FormTab) => void
   onToggleActive: (emp: Employee) => void
   onDelete: (emp: Employee) => void
+  onSettle?: (emp: Employee) => void
 }
 
 function EmployeeCard({
@@ -602,6 +609,7 @@ function EmployeeCard({
   onEdit,
   onToggleActive,
   onDelete,
+  onSettle,
 }: EmployeeCardProps) {
   const hours = weeklyHours(employee.schedule)
   const days = workingDaysCount(employee.schedule)
@@ -694,6 +702,15 @@ function EmployeeCard({
         )}
         {vacation !== undefined && (
           <span className={vacation < 0 ? "text-danger" : "text-muted"}>Vacaciones: {fmtVacation(vacation)}</span>
+        )}
+        {onSettle && employee.endDate && employee.category === "empleado" && (
+          <button
+            type="button"
+            onClick={() => onSettle(employee)}
+            className="font-semibold text-brand hover:underline"
+          >
+            Liquidación
+          </button>
         )}
 
         <button

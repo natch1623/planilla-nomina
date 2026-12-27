@@ -20,7 +20,7 @@ const NOTE: Partial<Record<DecimoRow["periods"][number]["source"], string>> = {
   futura: "por venir",
 }
 
-function slug(text: string): string {
+export function slug(text: string): string {
   return text
     .normalize("NFD")
     .replace(new RegExp("[\\u0300-\\u036f]", "g"), "")

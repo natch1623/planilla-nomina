@@ -15,6 +15,7 @@ export default function SalidaColaborador({
   closedPeriods,
   onSave,
   onHide,
+  onSettle,
   onClose,
 }: {
   employee: Employee
@@ -22,6 +23,8 @@ export default function SalidaColaborador({
   closedPeriods: ClosedPeriod[]
   onSave: (endDate: string) => void
   onHide: () => void
+  /** Abre el cálculo de la liquidación con la fecha elegida; sin él no se ofrece. */
+  onSettle?: (employee: Employee) => void
   onClose: () => void
 }) {
   const [date, setDate] = useState(todayISO)
@@ -77,8 +80,8 @@ export default function SalidaColaborador({
             ) : (
               "Cobrará lo que tenga anotado hasta ese día. "
             )}
-            Después ya no aparecerá en las quincenas nuevas. Su historial se conserva. No incluye
-            vacaciones, décimo ni prima de antigüedad pendientes.
+            Después ya no aparecerá en las quincenas nuevas. Su historial se conserva. Las vacaciones,
+            el décimo y la prima van aparte, en su liquidación.
           </p>
         )}
         {vacation?.kind === "ok" && vacation.value.balance > 0 && (
@@ -93,7 +96,13 @@ export default function SalidaColaborador({
           </p>
         )}
 
-        <button type="button" onClick={onHide} className="text-xs font-semibold text-brand hover:underline">
+        {onSettle && valid && vacation?.kind !== "no-aplica" && (
+          <Button size="sm" icon="document" onClick={() => onSettle({ ...employee, endDate: date })}>
+            Ver su liquidación
+          </Button>
+        )}
+
+        <button type="button" onClick={onHide} className="block text-xs font-semibold text-brand hover:underline">
           Solo ocultar, sin fecha de salida
         </button>
       </div>
