@@ -128,7 +128,9 @@ export function attendanceFor(
           timed
             ? worked.total > 0
               ? `${fmtHours(worked.total)} netas`
-              : "—"
+              : entry.dayType === "feriado" && !missing
+                ? "No trabajado"
+                : "—"
             : "Día completo",
         )
       }

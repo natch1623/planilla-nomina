@@ -3,12 +3,14 @@ import { getPeriodDates, periodForDate, periodKey } from "../store"
 import { calcWorkedHours, employeesInPeriod, missingTime, recordsHours } from "./calculations"
 import { employeeAsOf } from "./salary"
 import { employedIn, worksOn } from "./employment"
+import { datesBetween } from "./dates"
+import { holidayFor, unmarkedHolidays } from "./holidays"
 import { scheduleForDate } from "./schedule"
 
 /** Más de esto en un solo día suele ser una hora mal escrita (AM por PM). */
 export const LONG_SHIFT_HOURS = 14
 
-export type PeriodIssueKind = "sin-tarifa" | "invalido" | "incompleto" | "turno-largo" | "sin-registro" | "sin-hoy" | "fuera-de-fechas"
+export type PeriodIssueKind = "sin-tarifa" | "invalido" | "incompleto" | "turno-largo" | "sin-registro" | "sin-hoy" | "fuera-de-fechas" | "feriado-trabajado" | "feriado-sin-anotar"
 
 export interface PeriodIssue {
   kind: PeriodIssueKind
@@ -40,6 +42,7 @@ export function periodStatus(data: AppData, today: string): PeriodStatus {
 
   const found: Record<PeriodIssueKind, string[]> = {
     "sin-tarifa": [], invalido: [], incompleto: [], "turno-largo": [], "sin-registro": [], "sin-hoy": [], "fuera-de-fechas": [],
+    "feriado-trabajado": [], "feriado-sin-anotar": [],
   }
 
   for (const e of people) {
@@ -53,9 +56,16 @@ export function periodStatus(data: AppData, today: string): PeriodStatus {
     // y después el registro ya queda en solo lectura.
     if (
       end === today && worksOn(e, today) && employedIn(e, data.currentPeriod) && withEntries.has(e.id) && !withToday.has(e.id) &&
-      (e.paymentType !== "fixed" || e.trackHours) && scheduleForDate(e, today)
+      (e.paymentType !== "fixed" || e.trackHours) && scheduleForDate(e, today) && !holidayFor(e, today)
     ) {
       found["sin-hoy"].push(first(e.name))
+    }
+  }
+
+  // A quien no tiene nada anotado ya se le avisa arriba.
+  for (const { employee, date } of unmarkedHolidays(people, entries, datesBetween(start, end))) {
+    if (date <= today && withEntries.has(employee.id)) {
+      found["feriado-sin-anotar"].push(`${first(employee.name)} · día ${Number(date.slice(8))}`)
     }
   }
 
@@ -64,11 +74,11 @@ export function periodStatus(data: AppData, today: string): PeriodStatus {
     if (!employee) continue
     const label = `${first(employee.name)} · día ${Number(entry.date.slice(8))}`
     if (!worksOn(employee, entry.date)) found["fuera-de-fechas"].push(label)
+    else if (entry.dayType === "trabajo" && holidayFor(employee, entry.date)) found["feriado-trabajado"].push(label)
     if (!recordsHours(employee)) continue
-    // Un feriado sin horas es un feriado no trabajado, no un olvido.
     const missing = missingTime(entry)
     if (missing) {
-      if (!(entry.dayType === "feriado" && missing === "ambas")) found.incompleto.push(label)
+      found.incompleto.push(label)
       continue
     }
     const worked = calcWorkedHours(entry)
@@ -81,6 +91,8 @@ export function periodStatus(data: AppData, today: string): PeriodStatus {
     ["invalido", "La entrada y la salida no cuadran: ese día no se paga", "registro"],
     ["incompleto", "Falta la entrada o la salida: ese día no se paga", "registro"],
     ["turno-largo", `Turnos de más de ${LONG_SHIFT_HOURS} horas: revisa AM y PM`, "registro"],
+    ["feriado-trabajado", "Feriado anotado como día normal: sale sin recargo", "registro"],
+    ["feriado-sin-anotar", "Feriado sin anotar", "registro"],
     ["sin-registro", "Sin ningún día anotado en esta quincena", "registro"],
     ["fuera-de-fechas", "Días anotados antes de su ingreso o después de su salida", "registro"],
     ["sin-hoy", "Falta anotar la jornada de hoy", "registro"],

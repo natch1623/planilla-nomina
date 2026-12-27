@@ -7,7 +7,8 @@ import {
   initials,
   usesSchedule,
 } from "../utils/calculations"
-import { dayNum, isWeekend } from "../utils/dates"
+import { dayName, dayNum, isWeekend } from "../utils/dates"
+import { holidayFor, holidayName } from "../utils/holidays"
 import {
   describeSchedule,
   scheduleForDate,
@@ -43,6 +44,8 @@ export interface FillOptions {
   lunchDuration: number
   overtimeRate: number
   overwrite: boolean
+  /** Al llenar días de trabajo, dejar los feriados nacionales como no trabajados. */
+  holidays?: boolean
 }
 
 export interface FillTarget {
@@ -52,6 +55,8 @@ export interface FillTarget {
   exitTime: string
   lunchBreak: boolean
   lunchDuration: number
+  /** Feriado no trabajado: se anota sin horas. */
+  holiday?: boolean
 }
 
 export interface FillResult {
@@ -86,6 +91,7 @@ export function resolveFillTargets(
   for (const employee of selected) {
     for (const date of dates) {
       if (!worksOn(employee, date)) continue
+      const holiday = !!opts.holidays && opts.dayType === "trabajo" && !!holidayFor(employee, date)
       if (useOwnSchedule) {
         const planned = scheduleForDate(employee, date)
         if (!planned) continue
@@ -96,6 +102,7 @@ export function resolveFillTargets(
           exitTime: planned.exitTime,
           lunchBreak: planned.lunchBreak,
           lunchDuration: planned.lunchDuration,
+          holiday,
         })
       } else {
         if (!matchesScope(date, opts.scope)) continue
@@ -106,6 +113,7 @@ export function resolveFillTargets(
           exitTime: opts.exitTime,
           lunchBreak: opts.lunchBreak,
           lunchDuration: opts.lunchDuration,
+          holiday,
         })
       }
     }
@@ -126,7 +134,6 @@ export function applyFill(
   opts: FillOptions,
 ): FillResult {
   const byKey = new Map(entries.map((e) => [`${e.employeeId}|${e.date}`, e]))
-  const hasHours = usesSchedule(opts.dayType)
 
   let created = 0
   let updated = 0
@@ -135,6 +142,7 @@ export function applyFill(
   for (const target of targets) {
     const key = `${target.employeeId}|${target.date}`
     const existing = byKey.get(key)
+    const hasHours = usesSchedule(opts.dayType) && !target.holiday
     if (existing && !opts.overwrite) {
       skipped += 1
       continue
@@ -143,7 +151,7 @@ export function applyFill(
       id: existing?.id ?? crypto.randomUUID(),
       employeeId: target.employeeId,
       date: target.date,
-      dayType: opts.dayType,
+      dayType: target.holiday ? "feriado" : opts.dayType,
       entryTime: hasHours ? target.entryTime : "",
       exitTime: hasHours ? target.exitTime : "",
       lunchBreak: hasHours ? target.lunchBreak : false,
@@ -190,6 +198,8 @@ export default function LlenadoRapido({
   // Igual que en el registro diario: la hora extra arranca sin recargo.
   const [overtimeRate, setOvertimeRate] = useState(1)
   const [overwrite, setOverwrite] = useState(false)
+  const [holidays, setHolidays] = useState(true)
+  const inPeriod = dates.filter(holidayName)
 
   const hasHours = usesSchedule(dayType)
   const useOwnSchedule = source === "horario" && hasHours
@@ -205,6 +215,7 @@ export default function LlenadoRapido({
     lunchDuration,
     overtimeRate,
     overwrite,
+    holidays,
   }
 
   const preview = useMemo(() => {
@@ -468,6 +479,18 @@ export default function LlenadoRapido({
               ))}
             </div>
           </Field>
+        )}
+
+        {dayType === "trabajo" && inPeriod.length > 0 && (
+          <div className="flex items-center justify-between gap-3 border border-line rounded-xl px-3 py-2.5">
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-fg">Dejar los feriados como no trabajados</div>
+              <div className="text-[0.6875rem] text-muted">
+                {inPeriod.map((d) => `${dayName(d)} ${dayNum(d)}, ${holidayName(d)}`).join(" · ")}. Solo a empleados.
+              </div>
+            </div>
+            <Toggle checked={holidays} onChange={setHolidays} label="Dejar los feriados como no trabajados" />
+          </div>
         )}
 
         <div className="flex items-center justify-between border border-line rounded-xl px-3 py-2.5">

@@ -12,12 +12,14 @@ const day = (employeeId: string, date: string, entryTime: string, exitTime: stri
   id: `${employeeId}${date}`, employeeId, date, dayType: "trabajo", entryTime, exitTime,
   lunchBreak: false, lunchDuration: 0, overtimeRate: 1.5, notes: "", attachments: [], ...over,
 })
+// El 8 de diciembre es feriado.
+const rest = (employeeId: string) => day(employeeId, "2026-12-08", "", "", { dayType: "feriado" })
 const data = (over: Partial<AppData>): AppData => ({ ...defaultData, currentPeriod: { year: 2026, month: 12, half: 1 }, ...over })
 const kinds = (d: AppData, today = "2026-12-20") => periodStatus(d, today).issues.map((i) => i.kind)
 
 describe("estado de la quincena", () => {
   it("sin problemas y ya terminada queda lista", () => {
-    const d = data({ employees: [emp("a")], timeEntries: [day("a", "2026-12-01", "08:00", "16:00")] })
+    const d = data({ employees: [emp("a")], timeEntries: [day("a", "2026-12-01", "08:00", "16:00"), rest("a")] })
     expect(periodStatus(d, "2026-12-20")).toEqual({ stage: "lista", issues: [] })
     expect(periodStatus(d, "2026-12-10").stage).toBe("en-curso")
     expect(periodStatus(d, "2026-11-10").stage).toBe("futura")
@@ -27,6 +29,7 @@ describe("estado de la quincena", () => {
       day("a", "2026-12-01", "08:00", ""),
       day("a", "2026-12-02", "08:00", "08:00"),
       day("a", "2026-12-03", "08:00", "05:00"),
+      rest("a"),
     ] })
     expect(kinds(d)).toEqual(["invalido", "incompleto", "turno-largo"])
   })
@@ -77,7 +80,7 @@ describe("día de cierre", () => {
     const d = data({
       employees: [emp("a"), emp("b", { schedule: off }), emp("c")],
       timeEntries: [
-        ...["a", "b", "c"].map((id) => day(id, "2026-12-01", "08:00", "16:00")),
+        ...["a", "b", "c"].flatMap((id) => [day(id, "2026-12-01", "08:00", "16:00"), rest(id)]),
         day("c", "2026-12-15", "08:00", "16:00"),
       ],
     })

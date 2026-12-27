@@ -43,6 +43,7 @@ import {
 import { employeeAsOf, employeeOn } from "../utils/salary"
 import { scheduleForDate } from "../utils/schedule"
 import { employedIn, worksOn } from "../utils/employment"
+import { holidayFor, holidayName, restedHoliday, unmarkedHolidays } from "../utils/holidays"
 import Icon from "./Icon"
 import { AttachmentList, AttachmentPicker } from "./Adjuntos"
 import { removeAttachment } from "../cloud/attachments"
@@ -377,6 +378,31 @@ function MissingBadge({ missing }: { missing: MissingTime }) {
   )
 }
 
+const NO_HOURS = { entryTime: "", exitTime: "", lunchBreak: false }
+
+/** Las horas que se proponen para un día: su horario, el último registrado o el estándar. */
+function usualHours(employee: Employee, date: string, template?: TimeEntry | null) {
+  const planned = scheduleForDate(employee, date)
+  return {
+    entryTime: planned?.entryTime || template?.entryTime || "08:00",
+    exitTime: planned?.exitTime || template?.exitTime || "17:00",
+    lunchBreak: planned?.lunchBreak ?? template?.lunchBreak ?? true,
+    lunchDuration: planned?.lunchDuration ?? template?.lunchDuration ?? 60,
+  }
+}
+
+/**
+ * Cambia el tipo de un día. Al pasar a trabajado uno que no tenía horas
+ * (feriado, vacaciones…) se proponen las habituales: a quien no se le piden
+ * horas, ese día le saldría sin pagar y sin aviso.
+ */
+function withDayType(entry: TimeEntry, dayType: DayType, employee: Employee, template?: TimeEntry | null): TimeEntry {
+  const empty = !entry.entryTime && !entry.exitTime
+  return dayType === "trabajo" && entry.dayType !== "trabajo" && empty
+    ? { ...entry, ...usualHours(employee, entry.date, template), dayType }
+    : { ...entry, dayType }
+}
+
 /**
  * Valores iniciales al abrir una celda vacía.
  *
@@ -389,16 +415,16 @@ function blankEntry(
   date: string,
   template?: TimeEntry | null,
 ): TimeEntry {
-  const planned = scheduleForDate(employee, date)
+  // En un feriado lo normal es no trabajar: se anota sin horas.
+  const holiday = !!holidayFor(employee, date)
+  const hours = usualHours(employee, date, template)
   return {
     id: "",
     employeeId: employee.id,
     date,
-    dayType: "trabajo",
-    entryTime: planned?.entryTime || template?.entryTime || "08:00",
-    exitTime: planned?.exitTime || template?.exitTime || "17:00",
-    lunchBreak: planned?.lunchBreak ?? template?.lunchBreak ?? true,
-    lunchDuration: planned?.lunchDuration ?? template?.lunchDuration ?? 60,
+    dayType: holiday ? "feriado" : "trabajo",
+    ...hours,
+    ...(holiday ? NO_HOURS : {}),
     // Sin recargo por omisión: una hora extra se paga igual que una regular
     // salvo que se elija otro multiplicador a mano.
     overtimeRate: template?.overtimeRate ?? 1,
@@ -539,6 +565,20 @@ export default function RegistroDiario({
     onNotify(parts.join(" · ") || "Sin cambios")
   }
 
+  const holidays = dates.filter(holidayName)
+  const unmarked = useMemo(
+    () => unmarkedHolidays(activeEmployees, periodEntries, dates),
+    [activeEmployees, periodEntries, dates],
+  )
+
+  function markHolidays() {
+    onChange([
+      ...entries,
+      ...unmarked.map(({ employee, date }) => ({ ...blankEntry(employee, date), id: crypto.randomUUID() })),
+    ])
+    onNotify(`Feriado anotado a ${unmarked.length === 1 ? "1 persona" : `${unmarked.length} personas`}`)
+  }
+
   function clearRow(employeeId: string) {
     onChange(
       entries.filter(
@@ -659,6 +699,20 @@ export default function RegistroDiario({
       </div>
 
       <Legend />
+
+      {holidays.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-day-feriado-edge bg-day-feriado px-4 py-2.5 text-xs text-day-feriado-fg">
+          <span className="min-w-0 flex-1">
+            <strong>{holidays.length === 1 ? "Feriado" : "Feriados"}:</strong>{" "}
+            {holidays.map((d) => `${dayName(d)} ${dayNum(d)}, ${holidayName(d)}`).join(" · ")}
+          </span>
+          {!readOnly && unmarked.length > 0 && (
+            <Button size="sm" onClick={markHolidays}>
+              Marcar no trabajado ({unmarked.length})
+            </Button>
+          )}
+        </div>
+      )}
 
       {pending.length > 0 && (
         <div
@@ -940,6 +994,7 @@ function GridView({
                 <th
                   key={d}
                   scope="col"
+                  title={holidayName(d) ?? undefined}
                   className={`px-0 py-1.5 text-center border-r border-nav-line ${
                     isWeekend(d) ? "bg-nav-raised" : ""
                   }`}
@@ -950,6 +1005,7 @@ function GridView({
                     }`}
                   >
                     {dayNum(d)}
+                    {holidayName(d) && <span className="text-violet" aria-label={`, feriado: ${holidayName(d)}`}>•</span>}
                   </div>
                   <div className="text-[0.625rem] font-medium text-nav-muted">
                     {dayName(d)}
@@ -1083,6 +1139,7 @@ function GridView({
                       !!entry &&
                       entry.dayType !== "trabajo" &&
                       usesSchedule(entry.dayType) &&
+                      !restedHoliday(entry) &&
                       !hidesHours
                     const missing =
                       entry && !hidesHours ? missingTime(entry) : null
@@ -1125,7 +1182,7 @@ function GridView({
                           className="relative w-full h-full px-0 py-1.5 block scroll-mt-[calc(var(--app-header-h,0px)+4rem)] scroll-mb-4 scroll-ml-[176px] scroll-mr-[96px] cursor-pointer disabled:cursor-default hover:ring-2 hover:ring-inset hover:ring-brand focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
                         >
                           {note && <NoteCorner note={note} />}
-                          {entry && usesSchedule(entry.dayType) && !hidesHours ? (
+                          {entry && usesSchedule(entry.dayType) && !restedHoliday(entry) && !hidesHours ? (
                             <span className="grid grid-cols-2">
                               <span className="text-center text-[0.625rem] font-mono font-semibold tracking-tighter text-ok border-r border-line">
                                 {entry.entryTime || <MissingSlot />}
@@ -1332,6 +1389,7 @@ function DayView({
             {dayNameLong(selectedDate)} {dayNum(selectedDate)}
           </h3>
           <p className="text-xs text-muted">
+            {holidayName(selectedDate) && <strong className="text-violet">Feriado: {holidayName(selectedDate)} · </strong>}
             {employees.length} colaboradores activos
           </p>
         </div>
@@ -1374,14 +1432,14 @@ function DayView({
                       {noteOf(entry) && <NoteIcon note={noteOf(entry)!} />}
                     </span>
                     <span className="block text-xs text-muted font-mono">
-                      {entry && usesSchedule(entry.dayType) && !hidesHours
+                      {entry && usesSchedule(entry.dayType) && !restedHoliday(entry) && !hidesHours
                         ? `${entry.entryTime || "--:--"} → ${entry.exitTime || "--:--"}${
                             entry.lunchBreak
                               ? ` · ${entry.lunchDuration}m almuerzo`
                               : ""
                           }`
                         : entry
-                          ? DAY_TYPE_META[entry.dayType].label
+                          ? `${DAY_TYPE_META[entry.dayType].label}${restedHoliday(entry) ? " no trabajado" : ""}`
                           : "Sin registro"}
                     </span>
                   </span>
@@ -1629,7 +1687,9 @@ function EmployeeView({
                 {!entry ? (
                   <div className="flex-1 flex items-center gap-2 min-w-0">
                     <span className="text-xs text-subtle truncate">
-                      {planned
+                      {holidayFor(employee, date)
+                        ? `Sin registro · feriado: ${holidayFor(employee, date)}`
+                        : planned
                         ? `Sin registro · habitual ${planned.entryTime}–${planned.exitTime}`
                         : "Sin registro · día libre según su horario"}
                     </span>
@@ -1650,9 +1710,7 @@ function EmployeeView({
                     <select
                       value={entry.dayType}
                       disabled={readOnly}
-                      onChange={(e) =>
-                        update({ dayType: e.target.value as DayType })
-                      }
+                      onChange={(e) => onUpdate(withDayType(entry, e.target.value as DayType, employee))}
                       aria-label={`Tipo de día ${dayNum(date)}`}
                       className={`${inputClass} w-auto py-1 text-xs font-bold ${
                         entry.dayType === "trabajo"
@@ -1667,7 +1725,7 @@ function EmployeeView({
                       ))}
                     </select>
 
-                    {schedule && !hidesHours ? (
+                    {schedule && !hidesHours && !restedHoliday(entry) ? (
                       <>
                         <TimeInput
                           compact
@@ -1694,12 +1752,19 @@ function EmployeeView({
                       </>
                     ) : (
                       <span className="text-xs text-muted">
-                        {hidesHours && schedule
+                        {restedHoliday(entry)
+                          ? "No trabajado"
+                          : hidesHours && schedule
                           ? employee.paymentType === "daily"
                             ? "Tarifa fija del día"
                             : "Incluido en el salario fijo"
                           : "Día completo"}
                       </span>
+                    )}
+                    {restedHoliday(entry) && !readOnly && (
+                      <Button size="sm" variant="ghost" onClick={() => update(usualHours(employee, date))}>
+                        Sí trabajó
+                      </Button>
                     )}
                   </div>
                 )}
@@ -1855,7 +1920,8 @@ function EntryEditor({
   const set = <K extends keyof TimeEntry>(k: K, v: TimeEntry[K]) =>
     setForm((f) => ({ ...f, [k]: v }))
 
-  const schedule = usesSchedule(form.dayType)
+  const rested = restedHoliday(form)
+  const schedule = usesSchedule(form.dayType) && !rested
   const worked = calcWorkedHours(form)
   const isDaily = employee.paymentType === "daily"
   const isFixed = employee.paymentType === "fixed"
@@ -1920,6 +1986,7 @@ function EntryEditor({
             </div>
             <div className="text-[0.6875rem] text-muted">
               {dayNameLong(date)} {dayNum(date)}
+              {holidayName(date) && ` · Feriado: ${holidayName(date)}`}
             </div>
           </div>
           <button
@@ -1936,7 +2003,7 @@ function EntryEditor({
           {DAY_TYPES.map((t) => (
             <button
               key={t}
-              onClick={() => set("dayType", t)}
+              onClick={() => setForm((f) => withDayType(f, t, employee, previous))}
               aria-pressed={form.dayType === t}
               className={`px-2 py-1 rounded-lg text-[0.6875rem] font-bold border ${
                 form.dayType === t
@@ -1948,6 +2015,17 @@ function EntryEditor({
             </button>
           ))}
         </div>
+
+        {form.dayType === "feriado" && (
+          <div className="flex items-center justify-between border border-line rounded-xl p-2.5 mb-3">
+            <span className="text-xs font-semibold text-fg">Trabajó ese día</span>
+            <Toggle
+              checked={!rested}
+              onChange={(on) => setForm((f) => ({ ...f, ...(on ? usualHours(employee, date, previous) : NO_HOURS) }))}
+              label="Trabajó ese día"
+            />
+          </div>
+        )}
 
         {schedule && (isDaily || (isFixed && !tracksFixed)) ? (
           // Por día o salario fijo: no hay nada que registrar en horas, así
@@ -2138,6 +2216,12 @@ function EntryEditor({
           </>
         ) : (
           <p className="rounded-xl p-2.5 mb-3 text-[0.6875rem] bg-raised text-muted">
+            {rested &&
+              (isFixed
+                ? "Feriado no trabajado. Incluido en el salario fijo de la quincena."
+                : rules.payHolidays
+                  ? `Feriado no trabajado. Se paga ${isDaily ? "la tarifa del día" : "la jornada estándar"}.`
+                  : "Feriado no trabajado. No se paga: está apagado en Configuración.")}
             {form.dayType === "descanso" &&
               (hidePay
                 ? "Día libre del trabajador. No se registran horas ni cuenta como ausencia."

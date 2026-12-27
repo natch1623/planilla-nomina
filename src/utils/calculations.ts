@@ -155,7 +155,8 @@ export function missingTime(
   entry: Pick<TimeEntry, "dayType" | "entryTime" | "exitTime">,
 ): MissingTime | null {
   if (!usesSchedule(entry.dayType)) return null
-  if (!entry.entryTime && !entry.exitTime) return "ambas"
+  // Un feriado sin horas es un feriado no trabajado, no un olvido.
+  if (!entry.entryTime && !entry.exitTime) return entry.dayType === "feriado" ? null : "ambas"
   if (!entry.entryTime) return "entrada"
   if (!entry.exitTime) return "salida"
   return null
