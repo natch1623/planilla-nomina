@@ -17,6 +17,7 @@ import {
 import type { PayrollRules } from "./calculations"
 import { attendanceRows } from "./attendance"
 import { formatDate } from "./dates"
+import { PAY_UNIT, payAmount } from "./salary"
 
 /* Marcas diacríticas combinantes. Se construye desde una cadena ASCII para que
    el patrón sobreviva a cualquier recodificación del archivo fuente. */
@@ -234,7 +235,12 @@ function drawPayslip(
         ? "Servicio profesional"
         : "Empleado regular",
     ],
-    emp.paymentType === "daily"
+    s.payChanges
+      ? [
+          "Salario con cambio",
+          s.payChanges.map((p) => `$${fmt(payAmount(p))}`).join(" / "),
+        ]
+      : emp.paymentType === "daily"
       ? ["Tarifa por día", `$${fmt(emp.dailyRate)}`]
       : emp.paymentType === "fixed"
         ? ["Salario por quincena", `$${fmt(emp.fixedSalary)}`]
@@ -307,8 +313,19 @@ function drawPayslip(
     margin: { left: M, right: M },
   })
 
+  if (s.payChanges) {
+    // Sin esta línea, el salario base no se explica con ninguna tarifa.
+    y = (doc as any).lastAutoTable.finalY + 4
+    doc.setFontSize(7)
+    doc.setTextColor(...MUTED)
+    const parts = s.payChanges.map(
+      (p) => `del ${formatDate(p.start)} al ${formatDate(p.end)}, $${fmt(payAmount(p))} ${PAY_UNIT[p.paymentType]}`,
+    )
+    doc.text(`Cambio de salario: ${parts.join("; ")}.`, M, y, { maxWidth: W - M * 2 })
+  }
+
   // Deducciones
-  y = (doc as any).lastAutoTable.finalY + 6
+  y = (doc as any).lastAutoTable.finalY + (s.payChanges ? 9 : 6)
   const deductions: (string | number)[][] = []
   if (s.socialSecurityDeduction > 0) {
     deductions.push([

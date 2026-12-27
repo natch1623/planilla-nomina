@@ -3,6 +3,7 @@ import autoTable from "jspdf-autotable"
 import type { EmployeeSummary, PayPeriod } from "../types"
 import { MONTHS_ES, getPeriodDates } from "../store"
 import { calcTotals, fmt, fmtHours } from "./calculations"
+import { payAmount } from "./salary"
 import { formatDate } from "./dates"
 
 const NAVY: [number, number, number] = [22, 36, 61]
@@ -106,7 +107,9 @@ export function exportToPDF(
     String(s.daysWorked),
     fmtHours(s.regularHours),
     s.overtimeHours > 0 ? fmtHours(s.overtimeHours) : "—",
-    s.employee.paymentType === "daily"
+    s.payChanges
+      ? s.payChanges.map((p) => `$${fmt(payAmount(p))}`).join("\n")
+      : s.employee.paymentType === "daily"
       ? `$${fmt(s.employee.dailyRate)}/d`
       : s.employee.paymentType === "fixed"
         ? `$${fmt(s.employee.fixedSalary)}/q`

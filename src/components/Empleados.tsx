@@ -17,6 +17,8 @@ import {
 } from "../utils/modality"
 import type { ModalityMismatch } from "../utils/modality"
 import { ModalityHistoryPanel, ModalityReviewCard } from "./ModalidadLaboral"
+import HistorialSalario, { describePay } from "./HistorialSalario"
+import { syncCurrentPay } from "../utils/salary"
 import { positionOptions } from "../utils/positions"
 import {
   describeSchedule,
@@ -64,6 +66,12 @@ interface Props {
 type Draft = Omit<Employee, "id">
 type FormTab = "datos" | "horario"
 
+/** La ficha muestra la modalidad y el salario vigentes hoy. */
+function syncCurrent(employee: Employee): Employee {
+  const today = todayISO()
+  return syncCurrentPay(syncCurrentModality(employee, today), today)
+}
+
 const emptyEmployee = (): Draft => ({
   name: "",
   idNumber: "",
@@ -81,6 +89,7 @@ const emptyEmployee = (): Draft => ({
   educationRate: 1.25,
   active: true,
   modalityHistory: [],
+  payHistory: [],
 })
 
 interface GroupDef {
@@ -201,7 +210,7 @@ export default function Empleados({
         employees.map((e) =>
           e.id === editing.id
             ? // El id siempre el original: el borrador no debe poder cambiarlo.
-              syncCurrentModality({ ...e, ...form, id: e.id }, todayISO())
+              syncCurrent({ ...e, ...form, id: e.id })
             : e,
         ),
       )
@@ -209,7 +218,7 @@ export default function Empleados({
     } else {
       onChange([
         ...employees,
-        syncCurrentModality({ ...form, id: crypto.randomUUID() }, todayISO()),
+        syncCurrent({ ...form, id: crypto.randomUUID() }),
       ])
       onNotify("Colaborador agregado")
     }
@@ -439,7 +448,8 @@ export default function Empleados({
                 setForm={setForm}
                 setCategory={setCategory}
                 positionSuggestions={positionSuggestions}
-                isEditing={editing !== null}
+                editingId={editing?.id ?? null}
+                closedPeriods={closedPeriods}
                 mismatches={draftMismatches}
               />
             ) : (
@@ -717,7 +727,8 @@ interface DatosTabProps {
   setForm: React.Dispatch<React.SetStateAction<Draft>>
   setCategory: (c: EmployeeCategory) => void
   positionSuggestions: string[]
-  isEditing: boolean
+  editingId: string | null
+  closedPeriods: ClosedPeriod[]
   mismatches: ModalityMismatch[]
 }
 
@@ -726,12 +737,15 @@ function DatosTab({
   setForm,
   setCategory,
   positionSuggestions,
-  isEditing,
+  editingId,
+  closedPeriods,
   mismatches,
 }: DatosTabProps) {
+  const isEditing = editingId !== null
   // Con historial, la modalidad se cambia con fecha desde el panel de abajo:
   // editarla aquí reescribiría también las quincenas anteriores.
   const hasHistory = (form.modalityHistory ?? []).length > 0
+  const hasPayHistory = (form.payHistory ?? []).length > 0
   return (
     <div className="space-y-4">
       <div className="grid sm:grid-cols-2 gap-4">
@@ -825,72 +839,88 @@ function DatosTab({
           )}
         </Field>
 
-        <Field label="Método de pago">
-          <Segmented
-            value={form.paymentType}
-            onChange={(paymentType: PaymentType) =>
-              setForm((f) => ({ ...f, paymentType }))
-            }
-            options={[
-              { value: "hourly" as PaymentType, label: "Por hora" },
-              { value: "daily" as PaymentType, label: "Por día" },
-              { value: "fixed" as PaymentType, label: "Salario fijo" },
-            ]}
-          />
-        </Field>
-
-        {form.paymentType === "daily" ? (
-          <Field
-            label="Salario por día (USD)"
-            hint="Se paga esta cantidad completa por cada día trabajado, sin importar las horas."
-          >
-            <NumberInput
-              value={form.dailyRate}
-              onChange={(n) =>
-                setForm((f) => ({
-                  ...f,
-                  dailyRate: n,
-                }))
-              }
-              placeholder="0.00"
-              className={inputNumClass}
-            />
-          </Field>
-        ) : form.paymentType === "fixed" ? (
-          <Field
-            label="Salario quincenal fijo (USD)"
-            hint={
-              form.category === "empleado"
-                ? "Se paga completo cada quincena; los descuentos de ley salen de este monto. Solo una ausencia lo recorta."
-                : "Se paga completo cada quincena, sin importar los días u horas registrados. Solo una ausencia lo recorta."
-            }
-          >
-            <NumberInput
-              value={form.fixedSalary}
-              onChange={(n) =>
-                setForm((f) => ({
-                  ...f,
-                  fixedSalary: n,
-                }))
-              }
-              placeholder="0.00"
-              className={inputNumClass}
-            />
+        {hasPayHistory ? (
+          <Field label="Salario vigente hoy" hint="Se cambia en el historial de salario de abajo.">
+            <div className="px-3 py-2 bg-sunken rounded-xl text-sm font-semibold text-fg">
+              {describePay(form)}
+            </div>
           </Field>
         ) : (
-          <Field label="Salario por hora (USD)">
-            <NumberInput
-              value={form.hourlyRate}
-              onChange={(n) =>
-                setForm((f) => ({
-                  ...f,
-                  hourlyRate: n,
-                }))
-              }
-              placeholder="0.00"
-              className={inputNumClass}
-            />
-          </Field>
+          <>
+            <Field label="Método de pago">
+              <Segmented
+                value={form.paymentType}
+                onChange={(paymentType: PaymentType) =>
+                  setForm((f) => ({ ...f, paymentType }))
+                }
+                options={[
+                  { value: "hourly" as PaymentType, label: "Por hora" },
+                  { value: "daily" as PaymentType, label: "Por día" },
+                  { value: "fixed" as PaymentType, label: "Salario fijo" },
+                ]}
+              />
+            </Field>
+
+            {form.paymentType === "daily" ? (
+              <Field
+                label="Salario por día (USD)"
+                hint="Se paga esta cantidad completa por cada día trabajado, sin importar las horas."
+              >
+                <NumberInput
+                  value={form.dailyRate}
+                  onChange={(n) =>
+                    setForm((f) => ({
+                      ...f,
+                      dailyRate: n,
+                    }))
+                  }
+                  placeholder="0.00"
+                  className={inputNumClass}
+                />
+              </Field>
+            ) : form.paymentType === "fixed" ? (
+              <Field
+                label="Salario quincenal fijo (USD)"
+                hint={
+                  form.category === "empleado"
+                    ? "Se paga completo cada quincena; los descuentos de ley salen de este monto. Solo una ausencia lo recorta."
+                    : "Se paga completo cada quincena, sin importar los días u horas registrados. Solo una ausencia lo recorta."
+                }
+              >
+                <NumberInput
+                  value={form.fixedSalary}
+                  onChange={(n) =>
+                    setForm((f) => ({
+                      ...f,
+                      fixedSalary: n,
+                    }))
+                  }
+                  placeholder="0.00"
+                  className={inputNumClass}
+                />
+              </Field>
+            ) : (
+              <Field label="Salario por hora (USD)">
+                <NumberInput
+                  value={form.hourlyRate}
+                  onChange={(n) =>
+                    setForm((f) => ({
+                      ...f,
+                      hourlyRate: n,
+                    }))
+                  }
+                  placeholder="0.00"
+                  className={inputNumClass}
+                />
+              </Field>
+            )}
+            {isEditing && (
+              <p className="sm:col-span-2 text-[0.6875rem] text-muted">
+                Cambiar el salario aquí afecta a todas las quincenas abiertas. Si es un aumento o una reducción
+                desde cierta fecha, regístralo en el historial de salario de abajo.
+              </p>
+            )}
+          </>
         )}
       </div>
 
@@ -943,6 +973,15 @@ function DatosTab({
           <strong>Sin descuentos</strong> de seguro social ni educativo para
           servicios profesionales.
         </p>
+      )}
+
+      {editingId && (
+        <HistorialSalario
+          form={form}
+          setForm={setForm}
+          employeeId={editingId}
+          closedPeriods={closedPeriods}
+        />
       )}
 
       {isEditing && (

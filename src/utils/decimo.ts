@@ -11,6 +11,7 @@ import { getPeriodDates, MONTHS_ES, periodFromIndex, periodIndex, periodKey } fr
 import { calcEmployeeSummary, calcPeriodSummary, employeesInPeriod, rulesFrom } from "./calculations"
 import type { PayrollRules } from "./calculations"
 import { modalitySegments } from "./modality"
+import { paySegments } from "./salary"
 
 /**
  * Décimo tercer mes: lo ganado en cuatro meses dividido entre doce.
@@ -144,6 +145,7 @@ export function contractShare(
   // Con 100 % en los de contrato y 0 % en los demás, ese "seguro" es
   // justamente lo ganado con contrato.
   const own = entries.filter((e) => e.employeeId === employee.id)
+  const pays = paySegments(employee, period)
   const whole = calcEmployeeSummary(
     employee, own, rules, 0, 0,
     segments.map((s) => ({
@@ -151,9 +153,10 @@ export function contractShare(
       socialSecurityRate: s.category === "empleado" ? 100 : 0,
       educationRate: 0,
     })),
+    pays,
   )
   const inContract = own.filter((e) => contract.some((s) => e.date >= s.start && e.date <= s.end))
-  const extras = calcEmployeeSummary(employee, inContract, rules)
+  const extras = calcEmployeeSummary(employee, inContract, rules, 0, 0, undefined, pays)
   const total = earned(whole)
   if (total <= 0) return 0
   return (whole.socialSecurityDeduction + extras.overtimePay + extras.holidayPay) / total

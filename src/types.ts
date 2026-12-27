@@ -1,3 +1,5 @@
+import type { PaySegment } from "./utils/salary"
+
 export type EmployeeCategory = "profesional" | "empleado"
 
 /**
@@ -58,6 +60,26 @@ export interface Employee {
    * solo reflejan la vigente hoy.
    */
   modalityHistory?: ModalityChange[]
+  /**
+   * Salario con fecha efectiva: aumentos, reducciones y cambios de método.
+   * Vacío = el salario de la ficha vale para todas las quincenas abiertas. Con
+   * historial, cada día se paga con lo que regía ese día y los montos de
+   * arriba solo reflejan lo vigente hoy.
+   */
+  payHistory?: PayChange[]
+}
+
+/** Un salario y desde cuándo se paga. */
+export interface PayChange {
+  id: string
+  /** Primer día en que aplica, `YYYY-MM-DD`. '' = desde el inicio. */
+  from: string
+  paymentType: PaymentType
+  hourlyRate: number
+  dailyRate: number
+  fixedSalary: number
+  note: string
+  recordedAt: string // ISO timestamp
 }
 
 /** Una modalidad laboral y desde cuándo aplica. */
@@ -509,6 +531,8 @@ export interface EmployeeSummary {
    * a este campo no lo traen.
    */
   modalityKey?: string
+  /** Los tramos de salario, solo si cambió a mitad de la quincena. */
+  payChanges?: PaySegment[]
   entriesCount: number // días con registro de cualquier tipo
   daysWorked: number // días con horas efectivas
   dayCounts: DayCounts

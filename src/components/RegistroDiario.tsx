@@ -40,6 +40,7 @@ import {
   isWeekend,
   todayISO,
 } from "../utils/dates"
+import { employeeAsOf, employeeOn } from "../utils/salary"
 import { scheduleForDate } from "../utils/schedule"
 import Icon from "./Icon"
 import { AttachmentList, AttachmentPicker } from "./Adjuntos"
@@ -419,6 +420,7 @@ export default function RegistroDiario({
 }: Props) {
   const [ordering, setOrdering] = useState(false)
   const { start, end } = getPeriodDates(period)
+  const { year, month, half } = period
   const dates = useMemo(() => datesBetween(start, end), [start, end])
   const periodEntries = useMemo(
     () => entries.filter((e) => e.date >= start && e.date <= end),
@@ -427,8 +429,9 @@ export default function RegistroDiario({
   // Los desactivados siguen apareciendo en las quincenas donde tienen horas,
   // para que su registro no se pierda de vista ni de la planilla.
   const activeEmployees = useMemo(
-    () => employeesInPeriod(employees, periodEntries),
-    [employees, periodEntries],
+    // Con el salario y la modalidad de esta quincena, no los de hoy.
+    () => employeesInPeriod(employees, periodEntries).map((e) => employeeAsOf(e, { year, month, half })),
+    [employees, periodEntries, year, month, half],
   )
   // El llenado rápido solo crea días nuevos: no tiene sentido para quien ya
   // no trabaja aquí.
@@ -752,7 +755,7 @@ export default function RegistroDiario({
       {target && !readOnly && (
         <EntryEditor
           key={`${target.employeeId}|${target.date}`}
-          employee={activeEmployees.find((e) => e.id === target.employeeId)!}
+          employee={employeeOn(activeEmployees.find((e) => e.id === target.employeeId)!, target.date)}
           date={target.date}
           existing={getEntry(target.employeeId, target.date)}
           previous={previousEntry(target.employeeId, target.date)}

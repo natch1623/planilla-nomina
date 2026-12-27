@@ -11,8 +11,10 @@ import type {
 } from "../types"
 import { getPeriodDates, periodKey } from "../store"
 import { loanDeductionFor } from "./loans"
-import { employeeForPeriod, modalitySegments, segmentsKey } from "./modality"
+import { modalitySegments, segmentsKey } from "./modality"
 import type { ModalitySegment } from "./modality"
+import { employeeAsOf, overlapDays, paySegments } from "./salary"
+import type { Pay, PaySegment } from "./salary"
 
 /** Los parámetros de cálculo, separados del resto de AppData. */
 export interface PayrollRules {
@@ -184,7 +186,7 @@ export function splitHours(total: number, threshold: number): HourSplit {
 export const FIXED_SALARY_PERIOD_DAYS = 15
 
 /** Tarifa diaria equivalente de un salario fijo, para prorratear ausencias y el recargo de feriado. */
-export function fixedDayRate(employee: Employee): number {
+export function fixedDayRate(employee: Pick<Employee, "fixedSalary">): number {
   return employee.fixedSalary / FIXED_SALARY_PERIOD_DAYS
 }
 
@@ -249,6 +251,9 @@ function paidLeaveHours(dayType: DayType, rules: PayrollRules): number {
  * `segments`, cuando la quincena tiene más de una modalidad (un cambio a
  * mitad de período): los seguros se aplican a lo devengado en cada tramo con
  * los porcentajes de ese tramo. Sin tramos se usan los de `employee`.
+ *
+ * `pays`, cuando el salario cambió a mitad de la quincena: cada día se paga
+ * con el que regía ese día y el salario fijo se reparte por días calendario.
  */
 export function calcEmployeeSummary(
   employee: Employee,
@@ -257,6 +262,7 @@ export function calcEmployeeSummary(
   loanDeduction = 0,
   manualAdjustment = 0,
   segments?: ModalitySegment[],
+  pays?: PaySegment[],
 ): EmployeeSummary {
   const empEntries = entries.filter((e) => e.employeeId === employee.id)
 
@@ -270,8 +276,9 @@ export function calcEmployeeSummary(
   let daysWorked = 0
   const dayCounts = emptyDayCounts()
 
-  const isDaily = employee.paymentType === "daily"
-  const isFixed = employee.paymentType === "fixed"
+  const paySplit = pays && pays.length > 1 ? pays : null
+  const payOn = (date: string): Pay =>
+    paySplit?.find((p) => date >= p.start && date <= p.end) ?? employee
 
   // Base imponible acumulada por tramo de modalidad: cada aporte a
   // `regularPay` se anota también con la fecha en que se devengó.
@@ -291,7 +298,15 @@ export function calcEmployeeSummary(
   // trabajo no le suman nada porque ya está incluido, y solo una ausencia lo
   // recorta dentro del bucle. Sin esto, un colaborador con salario fijo
   // cobraría cero si no llegara a registrar ni un solo día.
-  if (isFixed) {
+  if (paySplit) {
+    const days = paySplit.reduce((n, p) => n + p.days, 0)
+    for (const p of paySplit) {
+      if (p.paymentType !== "fixed") continue
+      for (const s of split ?? [p]) {
+        addTaxable(s.start, p.fixedSalary * (overlapDays(p, s) / days))
+      }
+    }
+  } else if (employee.paymentType === "fixed") {
     if (split) {
       // Partido por días calendario de cada tramo.
       const days = split.reduce((n, s) => n + s.days, 0)
@@ -304,9 +319,12 @@ export function calcEmployeeSummary(
       addTaxable("", employee.fixedSalary)
     }
   }
-  const dayRate = isFixed ? fixedDayRate(employee) : 0
 
   for (const entry of empEntries) {
+    const pay = payOn(entry.date)
+    const isDaily = pay.paymentType === "daily"
+    const isFixed = pay.paymentType === "fixed"
+    const dayRate = isFixed ? fixedDayRate(pay) : 0
     dayCounts[entry.dayType] += 1
     const { total } = calcWorkedHours(entry)
 
@@ -325,23 +343,23 @@ export function calcEmployeeSummary(
         // Tarifa fija por día trabajado: no hay horas extra, las horas
         // registradas quedan solo como referencia de asistencia.
         regularHours += total
-        addTaxable(entry.date, employee.dailyRate)
+        addTaxable(entry.date, pay.dailyRate)
 
         if (entry.dayType === "feriado") {
           holidayHours += total
-          holidayPay += employee.dailyRate * (rules.holidayRate - 1)
+          holidayPay += pay.dailyRate * (rules.holidayRate - 1)
         }
       } else {
         const { regular, overtime } = splitHours(total, rules.overtimeThreshold)
         regularHours += regular
-        addTaxable(entry.date, regular * employee.hourlyRate)
+        addTaxable(entry.date, regular * pay.hourlyRate)
         overtimeHours += overtime
-        overtimePay += overtime * employee.hourlyRate * entry.overtimeRate
+        overtimePay += overtime * pay.hourlyRate * entry.overtimeRate
 
         if (entry.dayType === "feriado") {
           holidayHours += total
           // Solo el recargo: la tarifa base ya se contó arriba como imponible.
-          holidayPay += total * employee.hourlyRate * (rules.holidayRate - 1)
+          holidayPay += total * pay.hourlyRate * (rules.holidayRate - 1)
         }
       }
     } else if (isFixed && entry.dayType === "ausencia") {
@@ -364,7 +382,7 @@ export function calcEmployeeSummary(
       const paid = paidLeaveHours(entry.dayType, rules)
       if (paid > 0) {
         leaveHours += paid
-        addTaxable(entry.date, isDaily ? employee.dailyRate : paid * employee.hourlyRate)
+        addTaxable(entry.date, isDaily ? pay.dailyRate : paid * pay.hourlyRate)
       }
     }
   }
@@ -441,8 +459,8 @@ export function calcEmployeeSummary(
 }
 
 /**
- * Planilla de un colaborador en una quincena, con la modalidad que le
- * correspondía: una sola, o repartida por tramos si cambió a mitad de período.
+ * Planilla de un colaborador en una quincena, con la modalidad y el salario
+ * que le correspondían: repartidos por tramos si cambiaron a mitad de período.
  */
 export function calcPeriodSummary(
   employee: Employee,
@@ -452,19 +470,25 @@ export function calcPeriodSummary(
   loanDeduction = 0,
   manualAdjustment = 0,
 ): EmployeeSummary {
-  if (!employee.modalityHistory?.length) {
+  if (!employee.modalityHistory?.length && !employee.payHistory?.length) {
     return calcEmployeeSummary(employee, periodEntries, rules, loanDeduction, manualAdjustment)
   }
   const segments = modalitySegments(employee, period)
+  const pays = paySegments(employee, period)
   const summary = calcEmployeeSummary(
-    employeeForPeriod(employee, period),
+    employeeAsOf(employee, period),
     periodEntries,
     rules,
     loanDeduction,
     manualAdjustment,
     segments,
+    pays,
   )
-  return { ...summary, modalityKey: segmentsKey(segments) }
+  return {
+    ...summary,
+    ...(employee.modalityHistory?.length ? { modalityKey: segmentsKey(segments) } : {}),
+    ...(pays.length > 1 ? { payChanges: pays } : {}),
+  }
 }
 
 /**

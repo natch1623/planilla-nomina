@@ -21,6 +21,7 @@ import type {
   GoalKind,
   Loan,
   ModalityChange,
+  PayChange,
   PayrollAdjustment,
   PayrollAdjustmentKind,
   PayPeriod,
@@ -37,12 +38,13 @@ import type {
 import { readStored, StorageFailure, writeStored } from "./persistence"
 import { assertPayrollIntegrity } from "./utils/payrollClosure"
 import { isValidChangeDate, syncCurrentModality } from "./utils/modality"
+import { syncCurrentPay } from "./utils/salary"
 import { todayISO } from "./utils/dates"
 
 const STORAGE_KEY = "planilla_data"
 // v16: gastos fijos. Una app anterior los descartaría al guardar.
 // v17: historial de modalidad por colaborador.
-export const DATA_VERSION = 17
+export const DATA_VERSION = 18
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 // Solo horas que existen: un "99:99" importado pagaba 83 horas extra.
@@ -157,10 +159,7 @@ function normalizeEmployee(raw: any): Employee | null {
   const name = str(raw.name).trim()
   if (!name) return null
   const category = raw.category === "profesional" ? "profesional" : "empleado"
-  const paymentType: PaymentType =
-    raw.paymentType === "daily" || raw.paymentType === "fixed"
-      ? raw.paymentType
-      : "hourly"
+  const paymentType = normalizePaymentType(raw.paymentType)
   const employee: Employee = {
     id: str(raw.id) || crypto.randomUUID(),
     name,
@@ -190,10 +189,37 @@ function normalizeEmployee(raw: any): Employee | null {
     active: bool(raw.active, true),
     // Anterior a la v17: sin historial, la ficha manda en todas las quincenas.
     modalityHistory: normalizeModalityHistory(raw.modalityHistory),
+    // Anterior a la v18: sin historial, el salario de la ficha vale siempre.
+    payHistory: normalizePayHistory(raw.payHistory),
   }
-  // La ficha muestra la modalidad vigente hoy aunque el cambio se haya
+  // La ficha muestra la modalidad y el salario vigentes hoy aunque el cambio se haya
   // registrado antes de su fecha efectiva.
-  return syncCurrentModality(employee, todayISO())
+  return syncCurrentPay(syncCurrentModality(employee, todayISO()), todayISO())
+}
+
+function normalizePaymentType(value: unknown): PaymentType {
+  return value === "daily" || value === "fixed" ? value : "hourly"
+}
+
+function normalizePayHistory(raw: unknown): PayChange[] {
+  if (!Array.isArray(raw)) return []
+  const byFrom = new Map<string, PayChange>()
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue
+    const from = str(item.from)
+    if (from !== "" && !isValidChangeDate(from)) continue
+    byFrom.set(from, {
+      id: str(item.id) || crypto.randomUUID(),
+      from,
+      paymentType: normalizePaymentType(item.paymentType),
+      hourlyRate: Math.max(0, num(item.hourlyRate, 0)),
+      dailyRate: Math.max(0, num(item.dailyRate, 0)),
+      fixedSalary: Math.max(0, num(item.fixedSalary, 0)),
+      note: str(item.note),
+      recordedAt: str(item.recordedAt),
+    })
+  }
+  return [...byFrom.values()].sort((a, b) => a.from.localeCompare(b.from))
 }
 
 function normalizeModalityHistory(raw: unknown): ModalityChange[] {

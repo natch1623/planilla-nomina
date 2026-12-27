@@ -1,6 +1,7 @@
 import type { AppData } from "../types"
 import { getPeriodDates } from "../store"
 import { calcWorkedHours, employeesInPeriod, missingTime, recordsHours } from "./calculations"
+import { employeeAsOf } from "./salary"
 
 /** Más de esto en un solo día suele ser una hora mal escrita (AM por PM). */
 export const LONG_SHIFT_HOURS = 14
@@ -29,7 +30,7 @@ export interface PeriodStatus {
 export function periodStatus(data: AppData, today: string): PeriodStatus {
   const { start, end } = getPeriodDates(data.currentPeriod)
   const entries = data.timeEntries.filter((e) => e.date >= start && e.date <= end)
-  const people = employeesInPeriod(data.employees, entries)
+  const people = employeesInPeriod(data.employees, entries).map((e) => employeeAsOf(e, data.currentPeriod))
   const byId = new Map(people.map((e) => [e.id, e]))
   const withEntries = new Set(entries.map((e) => e.employeeId))
   const first = (name: string) => name.trim().split(/\s+/).slice(0, 2).join(" ") || "Sin nombre"
