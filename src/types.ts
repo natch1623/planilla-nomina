@@ -34,6 +34,9 @@ export interface Employee {
   name: string
   idNumber: string // cédula / pasaporte
   position: string // cargo
+  /** Celular y correo, para enviarle su comprobante. */
+  phone?: string
+  email?: string
   startDate: string // fecha de ingreso, YYYY-MM-DD ('' si no se registró)
   /** Último día de trabajo, YYYY-MM-DD. Vacío = sigue trabajando; con fecha, `active` sale de ella. */
   endDate?: string

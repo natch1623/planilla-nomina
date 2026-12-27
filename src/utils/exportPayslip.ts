@@ -584,6 +584,11 @@ export function buildPayslipDoc(
   return doc
 }
 
+/** Nombre del archivo de un comprobante. */
+export function payslipFileName(name: string, period: PayPeriod): string {
+  return `comprobante_${fileSlug(name)}_${period.year}_${String(period.month).padStart(2, "0")}_q${period.half}.pdf`
+}
+
 export function exportPayslip(
   s: EmployeeSummary,
   period: PayPeriod,
@@ -603,9 +608,7 @@ export function exportPayslip(
     adjustments,
     rules,
   )
-  doc.save(
-    `comprobante_${fileSlug(s.employee.name)}_${period.year}_${String(period.month).padStart(2, "0")}_q${period.half}.pdf`,
-  )
+  doc.save(payslipFileName(s.employee.name, period))
 }
 
 export function exportAllPayslips(

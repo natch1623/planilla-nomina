@@ -83,6 +83,8 @@ function syncCurrent(employee: Employee): Employee {
 const emptyEmployee = (): Draft => ({
   name: "",
   idNumber: "",
+  phone: "",
+  email: "",
   position: "",
   startDate: "",
   endDate: "",
@@ -873,6 +875,26 @@ function DatosTab({
               setForm((f) => ({ ...f, startDate: e.target.value }))
             }
             className={inputNumClass}
+          />
+        </Field>
+
+        <Field label="Celular (opcional)">
+          <input
+            type="tel"
+            value={form.phone ?? ""}
+            onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+            placeholder="6000-0000"
+            className={inputNumClass}
+          />
+        </Field>
+
+        <Field label="Correo (opcional)">
+          <input
+            type="email"
+            value={form.email ?? ""}
+            onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+            placeholder="nombre@correo.com"
+            className={inputClass}
           />
         </Field>
 

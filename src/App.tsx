@@ -1130,6 +1130,7 @@ export default function App() {
             closed={!!closed}
             data={data}
             rules={rules}
+            canEdit={!viewOnly && !restricted}
             onNotify={notify}
             onChange={edit}
             top={

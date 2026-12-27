@@ -15,6 +15,7 @@ import type { AppData, EmployeeSummary, PayPeriod, PayrollAdjustmentKind } from 
 import type { PayrollRules } from "../utils/calculations"
 import { periodKey, shiftPeriod } from "../store"
 import { payrollReportData } from "../utils/payrollClosure"
+import EnviarComprobante from "./EnviarComprobante"
 import { rulesFrom } from "../utils/calculations"
 import {
   DAY_TYPE_META,
@@ -58,6 +59,8 @@ interface Props {
   /** Datos completos, solo para el estado de resultados. */
   data: AppData
   rules: PayrollRules
+  /** Puede guardar cambios en las fichas. */
+  canEdit: boolean
   onNotify: (text: string, tone?: Tone) => void
   onChange: Dispatch<SetStateAction<AppData>>
   /** Primeros pasos o estado de la quincena, justo bajo el título. */
@@ -73,6 +76,7 @@ export default function Dashboard({
   closed,
   data,
   rules,
+  canEdit,
   onNotify,
   onChange,
   top,
@@ -81,6 +85,7 @@ export default function Dashboard({
   // En la fila de TOTALES los dos seguros se muestran sumados; doble clic
   // los separa y otro doble clic los vuelve a juntar.
   const [splitInsurance, setSplitInsurance] = useState(false)
+  const [sendingId, setSendingId] = useState<string | null>(null)
   const [adjustingId, setAdjustingId] = useState<string | null>(null)
   const [adjustmentKind, setAdjustmentKind] = useState<PayrollAdjustmentKind>("bono")
   const [adjustmentAmount, setAdjustmentAmount] = useState("")
@@ -218,6 +223,25 @@ export default function Dashboard({
       onNotify("No se pudo generar el comprobante.", "danger")
     }
   }
+
+  async function payslipFile(s: EmployeeSummary): Promise<File> {
+    const report = payrollReportData(data)
+    const { buildPayslipDoc, payslipFileName } = await import("../utils/exportPayslip")
+    const doc = buildPayslipDoc(
+      s,
+      period,
+      report.companyName,
+      report.timeEntries,
+      report.manualAdjustments,
+      rulesFrom(report),
+    )
+    return new File([doc.output("blob")], payslipFileName(s.employee.name, period), { type: "application/pdf" })
+  }
+
+  const sendingAt = sorted.findIndex((s) => s.employee.id === sendingId)
+  const sending = sorted[sendingAt]
+  // El contacto es el de la ficha de hoy: un cierre guarda la de entonces.
+  const sendingTo = data.employees.find((e) => e.id === sendingId)
 
   function openAdjustment(employeeId: string) {
     if (closed) {
@@ -608,6 +632,29 @@ export default function Dashboard({
         </Card>
       </div>
 
+      {sending && (
+        <EnviarComprobante
+          key={sending.employee.id}
+          employee={sendingTo ?? sending.employee}
+          period={period}
+          companyName={companyName}
+          closed={closed}
+          buildFile={() => payslipFile(sending)}
+          onSaveContact={
+            canEdit && sendingTo
+              ? (contact) =>
+                  onChange((d) => ({
+                    ...d,
+                    employees: d.employees.map((e) => (e.id === sendingTo.id ? { ...e, ...contact } : e)),
+                  }))
+              : undefined
+          }
+          onNext={sorted[sendingAt + 1] ? () => setSendingId(sorted[sendingAt + 1].employee.id) : undefined}
+          onClose={() => setSendingId(null)}
+          onNotify={onNotify}
+        />
+      )}
+
       {/* Tabla */}
       <Card padded={false}>
         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-line flex-wrap">
@@ -739,12 +786,18 @@ export default function Dashboard({
                     {s.overtimePay > 0 ? `$${fmt(s.overtimePay)}` : "—"}
                   </Num>
                   <Num tone="text-ok font-bold">${fmt(s.totalPay)}</Num>
-                  <td className="px-2 py-2.5 text-right">
+                  <td className="px-2 py-2.5 text-right whitespace-nowrap">
                     <IconButton
                       icon="document"
                       tone="brand"
                       label={`Comprobante de pago de ${s.employee.name}`}
                       onClick={() => downloadPayslip(s)}
+                    />
+                    <IconButton
+                      icon="upload"
+                      tone="brand"
+                      label={`Enviar comprobante a ${s.employee.name}`}
+                      onClick={() => setSendingId(s.employee.id)}
                     />
                   </td>
                 </tr>

@@ -171,6 +171,8 @@ function normalizeEmployee(raw: any): Employee | null {
     name,
     idNumber: str(raw.idNumber),
     position: str(raw.position),
+    phone: str(raw.phone),
+    email: str(raw.email),
     startDate: str(raw.startDate),
     endDate: str(raw.endDate),
     category,
