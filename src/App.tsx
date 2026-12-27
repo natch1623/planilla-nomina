@@ -46,6 +46,8 @@ import { periodLabel } from "./store"
 import { overdueBills } from "./utils/fixedExpenses"
 import { todayISO } from "./utils/dates"
 import { useCloud } from "./cloud/useCloud"
+import { useTableta } from "./useTableta"
+import TabletaPanel from "./components/TabletaPanel"
 import { SECTIONS } from "./cloud/sections"
 import type { Section } from "./cloud/sections"
 import { CloudBanner, CloudButton, ConflictDialog, MergePrompt } from "./components/Nube"
@@ -80,6 +82,7 @@ const Gastos = lazy(() => import("./components/Gastos"))
 const Configuracion = lazy(() => import("./components/Configuracion"))
 const Decimo = lazy(() => import("./components/Decimo"))
 const Liquidacion = lazy(() => import("./components/Liquidacion"))
+const Tableta = lazy(() => import("./components/Tableta"))
 
 type Tab =
   | "dashboard"
@@ -511,6 +514,15 @@ export default function App() {
   const canCloseToday = periodDue !== null && !viewOnly && !restricted
   const blockedAt = useRef(0)
 
+  const { tableta, setTableta, markTime } = useTableta({
+    activeId,
+    data,
+    setData,
+    persisted: localSaved === data,
+    enabled: localError === null,
+    cloud,
+  })
+
   /** Todo cambio hecho por la persona pasa por aquí: permiso y deshacer. */
   const edit = useCallback(
     (update: SetStateAction<AppData>) => {
@@ -730,6 +742,7 @@ export default function App() {
   }
 
   const appearance = (
+    <>
     <Apariencia
       profileId={activeId}
       theme={data.theme}
@@ -738,6 +751,28 @@ export default function App() {
       onPrefs={setPrefs}
       tabs={shownTabs.map(({ id, label }) => ({ id, label }))}
     />
+    {!viewOnly && shownTabs.some((t) => t.id === "registro") && (
+      <TabletaPanel
+        key={activeId}
+        data={data}
+        state={tableta}
+        onChange={setTableta}
+        blocked={
+          localSaved !== data || (cloud.link && cloud.status !== "synced")
+            ? "Antes de empezar, espera a que esta empresa termine de guardarse y subirse a la nube."
+            : null
+        }
+        warning={
+          !cloud.link
+            ? "Esta empresa vive solo en este equipo: las marcas no llegarán a otras computadoras. Para eso, súbela a la nube y abre aquí una cuenta de Asistencia."
+            : !restricted
+              ? "Esta cuenta puede ver los salarios. En una tableta a la vista conviene entrar con una cuenta de Asistencia."
+              : null
+        }
+        onNotify={push}
+      />
+    )}
+    </>
   )
 
   if (localError) return <>
@@ -759,6 +794,35 @@ export default function App() {
     </div>
     <div className="pt-20"><StorageRecovery error={localError} /></div>
   </>
+
+  if (tableta.on) return (
+    <Suspense fallback={null}>
+      <Tableta
+        key={activeId}
+        data={data}
+        companyName={data.companyName}
+        state={tableta}
+        notice={
+          !cloud.link || cloud.status === "synced" || cloud.status === "saving"
+            ? null
+            : cloud.status === "outdated"
+              ? "Hay una versión nueva de la aplicación: sal y recarga la página."
+              : cloud.status === "signedOut"
+                ? "La sesión de la nube está cerrada: las marcas se guardan aquí hasta que el encargado vuelva a entrar."
+                : tableta.pending.length > 0
+                  ? "Las marcas están guardadas en esta tableta y se subirán cuando haya conexión."
+                  : null
+        }
+        onTries={(owner, tries) => setTableta((t) => ({ ...t, tries: { ...t.tries, [owner]: tries } }))}
+        onMark={markTime}
+        onExit={() => {
+          setTableta((t) => ({ ...t, on: false }))
+          if (cloud.link && tableta.pending.length > 0) push("Quedan marcas sin subir a la nube: deja la página abierta hasta que suban", "amber")
+        }}
+      />
+      <ToastStack toasts={toasts.filter((t) => t.tone === "danger")} onDismiss={dismiss} />
+    </Suspense>
+  )
 
   return (
     <div className="min-h-screen bg-app">

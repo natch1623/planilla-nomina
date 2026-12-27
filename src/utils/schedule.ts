@@ -1,4 +1,4 @@
-import type { DaySchedule, Employee, WeeklySchedule } from "../types"
+import type { DaySchedule, Employee, TimeEntry, WeeklySchedule } from "../types"
 import { spanHours } from "./calculations"
 import { weekdayIndex } from "./dates"
 
@@ -44,6 +44,17 @@ export function scheduleForDate(
 ): DaySchedule | null {
   const day = employee.schedule?.[weekdayIndex(date)]
   return day && day.works ? day : null
+}
+
+/** Las horas que se proponen para un día: su horario, el último registrado o el estándar. */
+export function usualHours(employee: Employee, date: string, template?: TimeEntry | null) {
+  const planned = scheduleForDate(employee, date)
+  return {
+    entryTime: planned?.entryTime || template?.entryTime || "08:00",
+    exitTime: planned?.exitTime || template?.exitTime || "17:00",
+    lunchBreak: planned?.lunchBreak ?? template?.lunchBreak ?? true,
+    lunchDuration: planned?.lunchDuration ?? template?.lunchDuration ?? 60,
+  }
 }
 
 interface ScheduleGroup {

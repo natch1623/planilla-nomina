@@ -41,7 +41,7 @@ import {
   todayISO,
 } from "../utils/dates"
 import { employeeAsOf, employeeOn } from "../utils/salary"
-import { scheduleForDate } from "../utils/schedule"
+import { scheduleForDate, usualHours } from "../utils/schedule"
 import { employedIn, worksOn } from "../utils/employment"
 import { holidayFor, holidayName, restedHoliday, unmarkedHolidays } from "../utils/holidays"
 import Icon from "./Icon"
@@ -379,17 +379,6 @@ function MissingBadge({ missing }: { missing: MissingTime }) {
 }
 
 const NO_HOURS = { entryTime: "", exitTime: "", lunchBreak: false }
-
-/** Las horas que se proponen para un día: su horario, el último registrado o el estándar. */
-function usualHours(employee: Employee, date: string, template?: TimeEntry | null) {
-  const planned = scheduleForDate(employee, date)
-  return {
-    entryTime: planned?.entryTime || template?.entryTime || "08:00",
-    exitTime: planned?.exitTime || template?.exitTime || "17:00",
-    lunchBreak: planned?.lunchBreak ?? template?.lunchBreak ?? true,
-    lunchDuration: planned?.lunchDuration ?? template?.lunchDuration ?? 60,
-  }
-}
 
 /**
  * Cambia el tipo de un día. Al pasar a trabajado uno que no tenía horas

@@ -1167,6 +1167,8 @@ export function deleteProfile(
   localStorage.removeItem(`planilla_previous:${dataKey(id)}`)
   // Montos escritos a mano para el décimo (utils/decimo.ts).
   localStorage.removeItem(`planilla_decimo_${id}`)
+  // PIN y modo tableta de este equipo (utils/tableta.ts).
+  localStorage.removeItem(`planilla_tableta_${id}`)
   return next
 }
 

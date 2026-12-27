@@ -77,6 +77,9 @@ export function periodStatus(data: AppData, today: string): PeriodStatus {
     else if (entry.dayType === "trabajo" && holidayFor(employee, entry.date)) found["feriado-trabajado"].push(label)
     if (!recordsHours(employee)) continue
     const missing = missingTime(entry)
+    // Hoy es normal que falte la salida: la persona sigue trabajando. El último
+    // día sí se avisa, porque es cuando se cierra.
+    if (missing === "salida" && entry.date === today && today !== end) continue
     if (missing) {
       found.incompleto.push(label)
       continue
