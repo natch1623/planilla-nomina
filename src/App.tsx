@@ -47,6 +47,7 @@ import { overdueBills } from "./utils/fixedExpenses"
 import { todayISO } from "./utils/dates"
 import { useCloud } from "./cloud/useCloud"
 import { useTableta } from "./useTableta"
+import { SHOW_DECIMO, SHOW_LIQUIDACION } from "./features"
 import TabletaPanel from "./components/TabletaPanel"
 import { SECTIONS } from "./cloud/sections"
 import type { Section } from "./cloud/sections"
@@ -1050,15 +1051,17 @@ export default function App() {
                         desc="Un desprendible por colaborador"
                         onClick={() => runExport("payslips")}
                       />
-                      <ExportItem
-                        icon="calendar"
-                        title="Décimo tercer mes"
-                        desc="Calcular la partida y sacar comprobantes"
-                        onClick={() => {
-                          setExportMenu(false)
-                          setShowDecimo(true)
-                        }}
-                      />
+                      {SHOW_DECIMO && (
+                        <ExportItem
+                          icon="calendar"
+                          title="Décimo tercer mes"
+                          desc="Calcular la partida y sacar comprobantes"
+                          onClick={() => {
+                            setExportMenu(false)
+                            setShowDecimo(true)
+                          }}
+                        />
+                      )}
                       {accounting && (
                         <>
                           <div className="px-4 py-1.5 bg-raised">
@@ -1240,7 +1243,7 @@ export default function App() {
                 }
               }}
               onChange={(employees) => edit((d) => ({ ...d, employees }))}
-              onSettle={restricted ? undefined : setSettling}
+              onSettle={restricted || !SHOW_LIQUIDACION ? undefined : setSettling}
               onNotify={notify}
             />
           )}
