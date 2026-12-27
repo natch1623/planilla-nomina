@@ -69,6 +69,8 @@ export interface Employee {
    * arriba solo reflejan lo vigente hoy.
    */
   payHistory?: PayChange[]
+  /** Días de vacaciones pendientes al terminar una fecha; sin él se cuenta desde el ingreso. */
+  vacationBase?: { date: string; days: number }
 }
 
 /** Los días de una quincena en que alguien trabajaba aquí, de los que tiene. */

@@ -1157,6 +1157,7 @@ export default function App() {
             <Empleados
               employees={data.employees}
               history={employeeHistory}
+              entries={data.timeEntries}
               closedPeriods={data.closedPeriods}
               onOpenPeriod={(p) => {
                 // Reabrir vive en Configuración, junto al cierre de la quincena.

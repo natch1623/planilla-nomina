@@ -1,21 +1,24 @@
 import { useState } from "react"
-import type { ClosedPeriod, Employee } from "../types"
+import type { ClosedPeriod, Employee, TimeEntry } from "../types"
 import { periodForDate, periodKey, periodLabel } from "../store"
 import { todayISO } from "../utils/dates"
 import { employmentIn } from "../utils/employment"
 import { isValidChangeDate } from "../utils/modality"
 import { payAt } from "../utils/salary"
+import { fmtVacation, vacationStatus } from "../utils/vacations"
 import { Button, Field, Modal, inputNumClass } from "./ui"
 
 /** Registra el último día de trabajo de alguien, o solo lo oculta. */
 export default function SalidaColaborador({
   employee,
+  entries,
   closedPeriods,
   onSave,
   onHide,
   onClose,
 }: {
   employee: Employee
+  entries: TimeEntry[]
   closedPeriods: ClosedPeriod[]
   onSave: (endDate: string) => void
   onHide: () => void
@@ -26,6 +29,7 @@ export default function SalidaColaborador({
   const valid = isValidChangeDate(date) && !beforeStart
   const period = valid ? periodForDate(date) : null
   const range = period && employmentIn({ ...employee, endDate: date }, period)
+  const vacation = valid ? vacationStatus({ ...employee, endDate: date }, entries, date) : null
   const isFixed = valid && payAt(employee, date).paymentType === "fixed"
   const closed = !!period && closedPeriods.some((c) => c.key === periodKey(period))
 
@@ -75,6 +79,11 @@ export default function SalidaColaborador({
             )}
             Después ya no aparecerá en las quincenas nuevas. Su historial se conserva. No incluye
             vacaciones, décimo ni prima de antigüedad pendientes.
+          </p>
+        )}
+        {vacation?.kind === "ok" && vacation.value.balance > 0 && (
+          <p className="text-xs text-fg">
+            Le quedarían <strong>{fmtVacation(vacation.value.balance)}</strong> de vacaciones sin tomar.
           </p>
         )}
         {closed && (

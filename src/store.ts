@@ -198,6 +198,9 @@ function normalizeEmployee(raw: any): Employee | null {
     modalityHistory: normalizeModalityHistory(raw.modalityHistory),
     // Anterior a la v18: sin historial, el salario de la ficha vale siempre.
     payHistory: normalizePayHistory(raw.payHistory),
+    ...(isValidChangeDate(str(raw.vacationBase?.date))
+      ? { vacationBase: { date: raw.vacationBase.date, days: Math.max(0, num(raw.vacationBase.days, 0)) } }
+      : {}),
   }
   // La ficha muestra la modalidad y el salario vigentes hoy aunque el cambio se haya
   // registrado antes de su fecha efectiva.

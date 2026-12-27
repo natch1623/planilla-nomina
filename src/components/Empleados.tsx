@@ -5,6 +5,7 @@ import type {
   EmployeeCategory,
   PayPeriod,
   PaymentType,
+  TimeEntry,
   WeeklySchedule,
 } from "../types"
 import { defaultWeeklySchedule, periodForDate } from "../store"
@@ -21,6 +22,8 @@ import HistorialSalario, { describePay } from "./HistorialSalario"
 import { syncCurrentPay } from "../utils/salary"
 import { employmentIn, syncEmployment } from "../utils/employment"
 import SalidaColaborador from "./SalidaColaborador"
+import SaldoVacaciones from "./SaldoVacaciones"
+import { firstRecordedDay, fmtVacation, vacationStatus } from "../utils/vacations"
 import { positionOptions } from "../utils/positions"
 import {
   describeSchedule,
@@ -55,6 +58,7 @@ interface Props {
    * planillas ya pagadas.
    */
   history: Map<string, number>
+  entries: TimeEntry[]
   /** Quincenas cerradas, para señalar las que no cuadran con el historial de modalidad. */
   closedPeriods: ClosedPeriod[]
   /** Lleva a una quincena para revisarla o reabrirla. */
@@ -120,6 +124,7 @@ const GROUPS: GroupDef[] = [
 export default function Empleados({
   employees,
   history,
+  entries,
   closedPeriods,
   onOpenPeriod,
   onRecalculate,
@@ -134,6 +139,18 @@ export default function Empleados({
   const [pendingDelete, setPendingDelete] = useState<Employee | null>(null)
   const [showHidden, setShowHidden] = useState(false)
   const [leaving, setLeaving] = useState<Employee | null>(null)
+
+  // En la tarjeta solo si se puede calcular: quien falta por configurar se ve en su ficha.
+  const vacations = useMemo(() => {
+    const first = firstRecordedDay(entries)
+    const today = todayISO()
+    return new Map(
+      employees.flatMap((e) => {
+        const s = vacationStatus(e, entries, today, first)
+        return s.kind === "ok" ? [[e.id, s.value.balance] as const] : []
+      }),
+    )
+  }, [employees, entries])
 
   const positionSuggestions = useMemo(
     () => positionOptions(employees),
@@ -366,6 +383,7 @@ export default function Empleados({
                     <EmployeeCard
                       key={emp.id}
                       employee={emp}
+                      vacation={vacations.get(emp.id)}
                       avatar={avatar}
                       onEdit={openEdit}
                       onToggleActive={toggleActive}
@@ -407,6 +425,7 @@ export default function Empleados({
                   <EmployeeCard
                     key={emp.id}
                     employee={emp}
+                    vacation={vacations.get(emp.id)}
                     avatar={
                       GROUPS.find((g) => g.category === emp.category)?.avatar ??
                       "bg-ok"
@@ -468,6 +487,7 @@ export default function Empleados({
                 setCategory={setCategory}
                 positionSuggestions={positionSuggestions}
                 editingId={editing?.id ?? null}
+                entries={entries}
                 closedPeriods={closedPeriods}
                 mismatches={draftMismatches}
               />
@@ -512,6 +532,7 @@ export default function Empleados({
       {leaving && (
         <SalidaColaborador
           employee={leaving}
+          entries={entries}
           closedPeriods={closedPeriods}
           onSave={registerExit}
           onHide={hideLeaving}
@@ -566,6 +587,8 @@ export default function Empleados({
 
 interface EmployeeCardProps {
   employee: Employee
+  /** Días de vacaciones que le quedan; sin él no se muestra. */
+  vacation?: number
   avatar: string
   onEdit: (emp: Employee, tab?: FormTab) => void
   onToggleActive: (emp: Employee) => void
@@ -574,6 +597,7 @@ interface EmployeeCardProps {
 
 function EmployeeCard({
   employee,
+  vacation,
   avatar,
   onEdit,
   onToggleActive,
@@ -667,6 +691,9 @@ function EmployeeCard({
         )}
         {employee.endDate && (
           <span className="text-subtle">hasta {formatDate(employee.endDate)}</span>
+        )}
+        {vacation !== undefined && (
+          <span className={vacation < 0 ? "text-danger" : "text-muted"}>Vacaciones: {fmtVacation(vacation)}</span>
         )}
 
         <button
@@ -768,6 +795,7 @@ interface DatosTabProps {
   setCategory: (c: EmployeeCategory) => void
   positionSuggestions: string[]
   editingId: string | null
+  entries: TimeEntry[]
   closedPeriods: ClosedPeriod[]
   mismatches: ModalityMismatch[]
 }
@@ -787,6 +815,7 @@ function DatosTab({
   setCategory,
   positionSuggestions,
   editingId,
+  entries,
   closedPeriods,
   mismatches,
 }: DatosTabProps) {
@@ -1041,6 +1070,14 @@ function DatosTab({
           <strong>Sin descuentos</strong> de seguro social ni educativo para
           servicios profesionales.
         </p>
+      )}
+
+      {editingId && (
+        <SaldoVacaciones
+          employee={{ ...form, id: editingId }}
+          entries={entries}
+          onChange={(vacationBase) => setForm((f) => ({ ...f, vacationBase }))}
+        />
       )}
 
       {editingId && (
