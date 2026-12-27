@@ -21,6 +21,7 @@ export function closePayroll(data: AppData, summaries: EmployeeSummary[]): AppDa
       loans: data.loans, overtimeThreshold: data.overtimeThreshold,
       standardDayHours: data.standardDayHours, holidayRate: data.holidayRate,
       payVacations: data.payVacations, payHolidays: data.payHolidays, paySickLeave: data.paySickLeave,
+      employerCosts: data.employerCosts,
     },
   }
   // Clonar también arrays/empleados: la foto no comparte objetos mutables.

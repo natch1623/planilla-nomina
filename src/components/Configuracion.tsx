@@ -17,6 +17,7 @@ import { CerrarQuincenaDialog } from "./EstadoQuincena"
 import TraerDatos from "./TraerDatos"
 import { storageUse } from "../persistence"
 import Icon from "./Icon"
+import { AjustesPatronales } from "./CostoPatronal"
 import {
   Button,
   Card,
@@ -292,6 +293,8 @@ export default function Configuracion({
           </div>
         </div>
       </Card>
+
+      <AjustesPatronales value={data.employerCosts} onChange={(v) => set("employerCosts", v)} />
 
       {/* Cierre de quincena */}
       <Card>

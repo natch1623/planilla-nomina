@@ -3,6 +3,8 @@ import type { EmployeeSummary, PayPeriod, TimeEntry } from "../types"
 import { MONTHS_ES, getPeriodDates } from "../store"
 import { DAY_TYPE_META, DAY_TYPES, calcTotals } from "./calculations"
 import type { PayrollRules } from "./calculations"
+import { employerCost, sumEmployerCosts } from "./employerCosts"
+import type { EmployerCost, EmployerRates } from "./employerCosts"
 import { attendanceFor } from "./attendance"
 
 const round = (n: number) => Math.round(n * 100) / 100
@@ -138,6 +140,8 @@ export function buildPayrollWorkbook(
   entries?: TimeEntry[],
   /** Umbral de horas extra; sin él se asume el estándar de 8h diarias. */
   rules: Pick<PayrollRules, "overtimeThreshold"> = { overtimeThreshold: 8 },
+  /** Porcentajes de la empresa; sin ellos se omite la hoja de costo patronal. */
+  employer?: EmployerRates,
 ): XLSX.WorkBook {
   const periodLabel = `${MONTHS_ES[period.month - 1]} ${period.year} - Q${period.half}`
   const totals = calcTotals(summaries)
@@ -282,6 +286,34 @@ export function buildPayrollWorkbook(
     XLSX.utils.book_append_sheet(wb, wsDetail, "Días")
   }
 
+  // Lo que paga la empresa: solo quien cotiza, con su total al pie.
+  if (employer) {
+    const costs = summaries.map((s) => ({ s, c: employerCost(s, employer) })).filter(({ c }) => c.base > 0)
+    const line = (name: string, id: string, c: EmployerCost) => ({
+      Nombre: name,
+      Cédula: id,
+      "Salario que cotiza": c.base,
+      [`Seg. social empresa (${employer.socialSecurity}%)`]: c.socialSecurity,
+      [`Seg. educativo empresa (${employer.education}%)`]: c.education,
+      [`Riesgos profesionales (${employer.risk}%)`]: c.risk,
+      "Total empresa": c.total,
+      "Retenido al colaborador": c.withheld,
+      "Total para la CSS": round(c.total + c.withheld),
+    })
+    const wsEmployer = XLSX.utils.json_to_sheet([
+      ...costs.map(({ s, c }) => line(s.employee.name, s.employee.idNumber, c)),
+      line("TOTALES", "", sumEmployerCosts(costs.map(({ c }) => c))),
+    ])
+    wsEmployer["!cols"] = [{ wch: 26 }, { wch: 14 }, ...Array(7).fill({ wch: 26 })]
+    for (let r = 1; r <= costs.length + 1; r++) {
+      for (let c = 2; c <= 8; c++) {
+        const cell = wsEmployer[XLSX.utils.encode_cell({ r, c })]
+        if (cell && cell.t === "n") cell.z = MONEY
+      }
+    }
+    XLSX.utils.book_append_sheet(wb, wsEmployer, "Costo patronal")
+  }
+
   // Hoja de asistencia: la misma marcación que sale en el comprobante, aquí
   // en formato tabular para poder filtrar por colaborador o por día.
   if (entries && summaries.length > 0) {
@@ -356,9 +388,11 @@ export function exportToExcel(
   entries?: TimeEntry[],
   /** Umbral de horas extra; sin él se asume el estándar de 8h diarias. */
   rules: Pick<PayrollRules, "overtimeThreshold"> = { overtimeThreshold: 8 },
+  /** Porcentajes de la empresa; sin ellos se omite la hoja de costo patronal. */
+  employer?: EmployerRates,
 ): void {
   XLSX.writeFile(
-    buildPayrollWorkbook(summaries, period, entries, rules),
+    buildPayrollWorkbook(summaries, period, entries, rules, employer),
     `planilla_${period.year}_${String(period.month).padStart(2, "0")}_q${period.half}.xlsx`,
   )
 }

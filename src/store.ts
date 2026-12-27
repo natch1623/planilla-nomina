@@ -70,6 +70,7 @@ export const defaultData: AppData = {
   payVacations: true,
   payHolidays: true,
   paySickLeave: false,
+  employerCosts: { enabled: false, socialSecurity: null, education: 1.5, risk: 0 },
   closedPeriods: [],
   payrollArchives: [],
   manualAdjustments: [],
@@ -153,6 +154,10 @@ function str(value: unknown, fallback = ""): string {
 
 function bool(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback
+}
+
+function percent(value: unknown, fallback: number): number {
+  return Math.min(100, Math.max(0, num(value, fallback)))
 }
 
 function normalizeEmployee(raw: any): Employee | null {
@@ -850,6 +855,14 @@ export function normalizeData(raw: any): AppData {
     payVacations: bool(raw.payVacations, true),
     payHolidays: bool(raw.payHolidays, true),
     paySickLeave: bool(raw.paySickLeave, false),
+    employerCosts: {
+      enabled: bool(raw.employerCosts?.enabled, false),
+      socialSecurity: Number.isFinite(raw.employerCosts?.socialSecurity)
+        ? percent(raw.employerCosts.socialSecurity, 0)
+        : null,
+      education: percent(raw.employerCosts?.education, 1.5),
+      risk: percent(raw.employerCosts?.risk, 0),
+    },
     closedPeriods,
     payrollArchives: Array.isArray(raw.payrollArchives) && raw.payrollArchives.length
       ? normalizeData({ employees: [], timeEntries: [], closedPeriods: raw.payrollArchives }).closedPeriods : [],

@@ -138,7 +138,7 @@ export interface ClosedPeriod {
   closedAt: string // ISO timestamp
   summaries: EmployeeSummary[]
   /** Datos de origen para reimprimir sin usar tarifas/asistencia actuales. */
-  snapshot?: Pick<AppData, "companyName" | "employees" | "timeEntries" | "manualAdjustments" | "loans" | "overtimeThreshold" | "standardDayHours" | "holidayRate" | "payVacations" | "payHolidays" | "paySickLeave">
+  snapshot?: Pick<AppData, "companyName" | "employees" | "timeEntries" | "manualAdjustments" | "loans" | "overtimeThreshold" | "standardDayHours" | "holidayRate" | "payVacations" | "payHolidays" | "paySickLeave"> & Partial<Pick<AppData, "employerCosts">>
 }
 
 export type PayrollAdjustmentKind = "bono" | "descuento"
@@ -154,6 +154,17 @@ export interface PayrollAdjustment {
   createdAt: string // ISO timestamp
 }
 
+/** Porcentajes que paga la empresa sobre el salario. */
+export interface EmployerCosts {
+  /** Apagado no se muestra en ninguna parte. */
+  enabled: boolean
+  /** null = el que fija la ley en la fecha de cada quincena. */
+  socialSecurity: number | null
+  education: number
+  /** Riesgos profesionales: depende de la actividad; 0 = sin configurar. */
+  risk: number
+}
+
 export interface AppData {
   employees: Employee[]
   timeEntries: TimeEntry[]
@@ -164,6 +175,7 @@ export interface AppData {
   payVacations: boolean // ¿se paga la jornada estándar en día de vacaciones?
   payHolidays: boolean // ¿se paga el feriado no trabajado?
   paySickLeave: boolean // ¿el patrono paga la incapacidad? (en Panamá suele pagarla la CSS)
+  employerCosts: EmployerCosts
   closedPeriods: ClosedPeriod[]
   /** Cierres anteriores: se añaden al reabrir y nunca se reemplazan. */
   payrollArchives: ClosedPeriod[]

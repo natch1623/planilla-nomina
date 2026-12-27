@@ -34,6 +34,7 @@ import EstadoQuincena, { CerrarQuincenaDialog } from "./components/EstadoQuincen
 import PrimerosPasos, { firstSteps } from "./components/PrimerosPasos"
 import { useUndo } from "./useUndo"
 import { useToday } from "./useToday"
+import { employerCostsFor, employerRates } from "./utils/employerCosts"
 import { periodToCloseToday } from "./utils/periodStatus"
 import { loadPrefs, savePrefs, ACCENTS } from "./prefs"
 import type { Prefs } from "./prefs"
@@ -692,7 +693,15 @@ export default function App() {
 
       if (kind === "excel") {
         const { exportToExcel } = await import("./utils/exportExcel")
-        exportToExcel(summaries, data.currentPeriod, report.timeEntries, reportRules)
+        exportToExcel(
+          summaries,
+          data.currentPeriod,
+          report.timeEntries,
+          reportRules,
+          data.employerCosts.enabled
+            ? employerRates(employerCostsFor(data, data.currentPeriod), data.currentPeriod)
+            : undefined,
+        )
         push("Excel descargado")
       } else if (kind === "pdf") {
         const { exportToPDF } = await import("./utils/exportPDF")

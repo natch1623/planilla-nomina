@@ -32,6 +32,7 @@ import { AnimatedNumber, Sparkline } from "./Metricas"
 import TendenciaMensual from "./TendenciaMensual"
 import EstadoResultados from "./EstadoResultados"
 import Icon from "./Icon"
+import CostoPatronal from "./CostoPatronal"
 import {
   Button,
   Badge,
@@ -459,6 +460,8 @@ export default function Dashboard({
           />
         </div>
       </Card>
+
+      {data.employerCosts.enabled && <CostoPatronal data={data} summaries={summaries} />}
 
       {/* Categorías + días */}
       <div className="grid gap-3 md:grid-cols-3">
